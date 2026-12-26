@@ -9,6 +9,9 @@ composeBom = "2026.08.00"
 materialIconsExtended = "1.7.8"
 gson = "2.14.0"
 shizuku = "13.1.0"
+commonsCompress = "1.27.1"
+xz = "1.10"
+documentFile = "1.1.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -25,6 +28,9 @@ androidx-material-icons-extended = { group = "androidx.compose.material", name =
 gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
 rikkax-shizuku-provider = { group = "dev.rikka.shizuku", name = "provider", version.ref = "shizuku" }
 rikkax-shizuku-api = { group = "dev.rikka.shizuku", name = "api", version.ref = "shizuku" }
+commons-compress = { group = "org.apache.commons", name = "commons-compress", version.ref = "commonsCompress" }
+tukaani-xz = { group = "org.tukaani", name = "xz", version.ref = "xz" }
+androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentFile" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]

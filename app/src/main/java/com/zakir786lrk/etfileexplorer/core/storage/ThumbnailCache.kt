@@ -5,9 +5,12 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.pdf.PdfRenderer
 import android.media.ThumbnailUtils
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.util.LruCache
 import android.util.Size
@@ -29,6 +32,7 @@ class ThumbnailCache(private val context: Context) {
                 FormatUtils.isImage(extension) -> decodeSampledImage(path, targetPx)
                 FormatUtils.isVideo(extension) -> decodeVideoThumb(path, targetPx)
                 extension.equals("apk", ignoreCase = true) -> decodeApkIcon(path, targetPx)
+                extension.equals("pdf", ignoreCase = true) -> decodePdfThumb(path, targetPx)
                 else -> null
             }
             if (bitmap != null) {
@@ -83,6 +87,24 @@ class ThumbnailCache(private val context: Context) {
             drawable.setBounds(0, 0, canvas.width, canvas.height)
             drawable.draw(canvas)
             bmp
+        }
+    }.getOrNull()
+
+    private fun decodePdfThumb(path: String, reqSize: Int): Bitmap? = runCatching {
+        ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            PdfRenderer(pfd).use { renderer ->
+                if (renderer.pageCount <= 0) return null
+                renderer.openPage(0).use { page ->
+                    val ratio = page.height.toFloat() / page.width.toFloat().coerceAtLeast(1f)
+                    val w = reqSize
+                    val h = (reqSize * ratio).toInt().coerceIn(reqSize / 2, reqSize * 2)
+                    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(bmp)
+                    canvas.drawColor(Color.WHITE)
+                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    bmp
+                }
+            }
         }
     }.getOrNull()
 

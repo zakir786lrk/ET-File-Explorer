@@ -13,8 +13,8 @@ android {
         applicationId = "com.zakir786lrk.etfileexplorer"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
     }
 
     buildTypes {
@@ -76,6 +76,9 @@ dependencies {
     implementation(libs.gson)
     implementation(libs.rikkax.shizuku.api)
     implementation(libs.rikkax.shizuku.provider)
+    implementation(libs.commons.compress)
+    implementation(libs.tukaani.xz)
+    implementation(libs.androidx.documentfile)
 
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.ui.tooling)

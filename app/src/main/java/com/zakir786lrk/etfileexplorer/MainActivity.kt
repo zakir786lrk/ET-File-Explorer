@@ -1,6 +1,7 @@
 package com.zakir786lrk.etfileexplorer
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -14,6 +15,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -119,6 +130,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.zakir786lrk.etfileexplorer.core.archive.ArchiveEngine
 import com.zakir786lrk.etfileexplorer.core.archive.ZipEngine
 import com.zakir786lrk.etfileexplorer.core.model.BrowserTab
 import com.zakir786lrk.etfileexplorer.core.model.ClipboardMode
@@ -136,7 +148,9 @@ import com.zakir786lrk.etfileexplorer.core.storage.FileTransferService
 import com.zakir786lrk.etfileexplorer.core.storage.FormatUtils
 import com.zakir786lrk.etfileexplorer.core.storage.IntentHelper
 import com.zakir786lrk.etfileexplorer.core.storage.RootManager
+import com.zakir786lrk.etfileexplorer.core.storage.SafStorageManager
 import com.zakir786lrk.etfileexplorer.core.storage.ShizukuManager
+import com.zakir786lrk.etfileexplorer.core.storage.SplitApkInstaller
 import com.zakir786lrk.etfileexplorer.ui.browser.BreadcrumbBar
 import com.zakir786lrk.etfileexplorer.ui.browser.BrowserContent
 import com.zakir786lrk.etfileexplorer.ui.browser.DocumentsFilterBar
@@ -156,6 +170,7 @@ import com.zakir786lrk.etfileexplorer.ui.theme.ETFileExplorerTheme
 import com.zakir786lrk.etfileexplorer.ui.tools.BookmarksScreen
 import com.zakir786lrk.etfileexplorer.ui.tools.CleanerScreen
 import com.zakir786lrk.etfileexplorer.ui.tools.DiskAnalyzerScreen
+import com.zakir786lrk.etfileexplorer.ui.tools.DuplicateFinderScreen
 import com.zakir786lrk.etfileexplorer.ui.tools.HistoryScreen
 import com.zakir786lrk.etfileexplorer.ui.tools.InstalledAppsPane
 import com.zakir786lrk.etfileexplorer.ui.tools.LargeFilesScreen
@@ -317,23 +332,31 @@ private fun ETExplorerRoot(
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabs.size })
     val activeTab = tabs.getOrElse(activeTabIndex) { tabs.first() }
 
-    // Bidirectional sync between activeTabIndex & HorizontalPager smooth slide animation
-    LaunchedEffect(pagerState.currentPage) {
-        if (pagerState.currentPage != activeTabIndex && pagerState.currentPage < tabs.size) {
-            activeTabIndex = pagerState.currentPage
-        }
-    }
-    LaunchedEffect(activeTabIndex, tabs.size) {
-        val safeTarget = activeTabIndex.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
-        if (pagerState.currentPage != safeTarget) {
-            pagerState.animateScrollToPage(safeTarget)
+    // Sync finger swipes cleanly on settledPage (zero ping-pong feedback loop!)
+    LaunchedEffect(pagerState.settledPage) {
+        if (pagerState.settledPage != activeTabIndex && pagerState.settledPage < tabs.size) {
+            activeTabIndex = pagerState.settledPage
         }
     }
 
-    var entries by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
+    fun selectTabSmooth(index: Int) {
+        val safe = index.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
+        activeTabIndex = safe
+        scope.launch { pagerState.animateScrollToPage(safe) }
+    }
+
+    // Per-tab cached state so BOTH outgoing & incoming pages render real items while swiping!
+    var entriesByTab by remember { mutableStateOf<Map<String, List<FileEntry>>>(emptyMap()) }
+    var loadingByTab by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var errorByTab by remember { mutableStateOf<Map<String, String?>>(emptyMap()) }
+    val entries = entriesByTab[activeTab.id].orEmpty()
+    val isLoading = loadingByTab[activeTab.id] == true
+    val errorMessage = errorByTab[activeTab.id]
+    val safMounts = remember(settings.safTreeUris) {
+        settings.safTreeUris.map { u -> SafStorageManager.labelForTree(context, u).let { it.treeUriString to it.label } }
+    }
+
     var docFilter by remember { mutableStateOf<DocSubFilter?>(null) }
-    var isLoading by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
     var refreshTick by remember { mutableIntStateOf(0) }
 
     var selectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -455,6 +478,7 @@ private fun ETExplorerRoot(
     }
 
     LaunchedEffect(
+        activeTab.id,
         activeTab.destination,
         docFilter,
         settings.showHiddenFiles,
@@ -468,25 +492,42 @@ private fun ETExplorerRoot(
         accessVersion
     ) {
         selectedPaths = emptySet()
-        errorMessage = null
+        val tabId = activeTab.id
+        errorByTab = errorByTab - tabId
         when (val dest = activeTab.destination) {
-            TabDestination.Home -> { entries = emptyList(); isLoading = false }
+            TabDestination.Home -> {
+                entriesByTab = entriesByTab + (tabId to emptyList())
+                loadingByTab = loadingByTab + (tabId to false)
+            }
+            is TabDestination.SafFolder -> {
+                loadingByTab = loadingByTab + (tabId to true)
+                SafStorageManager.listChildren(context, dest.uri, settings.showHiddenFiles)
+                    .onSuccess { list ->
+                        entriesByTab = entriesByTab + (tabId to app.storageEngine.sortEntries(list, sortField, sortOrder, settings.foldersFirst))
+                    }
+                    .onFailure { err ->
+                        entriesByTab = entriesByTab + (tabId to emptyList())
+                        errorByTab = errorByTab + (tabId to (err.message ?: "Failed to read removable drive"))
+                    }
+                loadingByTab = loadingByTab + (tabId to false)
+            }
             is TabDestination.Category -> {
                 if (dest.category == FileCategory.APPS || dest.category == FileCategory.APKS) {
-                    entries = emptyList(); isLoading = false
+                    entriesByTab = entriesByTab + (tabId to emptyList())
+                    loadingByTab = loadingByTab + (tabId to false)
                 } else {
-                    isLoading = true
+                    loadingByTab = loadingByTab + (tabId to true)
                     val raw = app.storageEngine.listCategory(dest.category, settings.showHiddenFiles, sortField, sortOrder)
                     val filtered = if (dest.category == FileCategory.DOCUMENTS && docFilter != null) {
                         val exts = docFilter!!.extensions
                         raw.filter { it.extension.lowercase() in exts }
                     } else raw
-                    entries = applyPinnedOrder(filtered)
-                    isLoading = false
+                    entriesByTab = entriesByTab + (tabId to applyPinnedOrder(filtered))
+                    loadingByTab = loadingByTab + (tabId to false)
                 }
             }
             is TabDestination.Folder -> {
-                isLoading = true
+                loadingByTab = loadingByTab + (tabId to true)
                 val isAndroidRestricted = dest.path.contains("/Android/data") || dest.path.contains("/Android/obb")
                 val normalRes = if (isAndroidRestricted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     Result.failure(SecurityException("Restricted by Android"))
@@ -495,38 +536,49 @@ private fun ETExplorerRoot(
                 }
                 when {
                     normalRes.isSuccess -> {
-                        entries = applyPinnedOrder(normalRes.getOrThrow())
+                        entriesByTab = entriesByTab + (tabId to applyPinnedOrder(normalRes.getOrThrow()))
                         app.preferences.recordHistory(dest.path, File(dest.path).name.ifEmpty { "/" }, true, "")
                     }
                     settings.shizukuEnabled && ShizukuManager.hasPermission() -> {
                         ShizukuManager.listDirectory(dest.path, settings.showHiddenFiles)
                             .onSuccess {
-                                entries = applyPinnedOrder(app.storageEngine.sortEntries(it, sortField, sortOrder, settings.foldersFirst))
+                                entriesByTab = entriesByTab + (tabId to applyPinnedOrder(app.storageEngine.sortEntries(it, sortField, sortOrder, settings.foldersFirst)))
                                 app.preferences.recordHistory(dest.path, File(dest.path).name.ifEmpty { "/" }, true, "")
                             }
-                            .onFailure { err -> entries = emptyList(); errorMessage = err.message ?: "Shizuku read failed" }
+                            .onFailure { err ->
+                                entriesByTab = entriesByTab + (tabId to emptyList())
+                                errorByTab = errorByTab + (tabId to (err.message ?: "Shizuku read failed"))
+                            }
                     }
                     settings.rootExplorerEnabled -> {
                         RootManager.listDirectoryRoot(dest.path, settings.showHiddenFiles)
                             .onSuccess {
-                                entries = applyPinnedOrder(app.storageEngine.sortEntries(it, sortField, sortOrder, settings.foldersFirst))
+                                entriesByTab = entriesByTab + (tabId to applyPinnedOrder(app.storageEngine.sortEntries(it, sortField, sortOrder, settings.foldersFirst)))
                                 app.preferences.recordHistory(dest.path, File(dest.path).name.ifEmpty { "/" }, true, "")
                             }
-                            .onFailure { err -> entries = emptyList(); errorMessage = err.message ?: "Root read failed" }
+                            .onFailure { err ->
+                                entriesByTab = entriesByTab + (tabId to emptyList())
+                                errorByTab = errorByTab + (tabId to (err.message ?: "Root read failed"))
+                            }
                     }
                     else -> {
-                        entries = emptyList()
-                        errorMessage = "Restricted folder. Enable Shizuku (non-root) or Root Explorer in the drawer to browse."
+                        entriesByTab = entriesByTab + (tabId to emptyList())
+                        errorByTab = errorByTab + (tabId to "Restricted folder. Enable Shizuku (non-root) or Root Explorer in the drawer to browse.")
                     }
                 }
-                isLoading = false
+                loadingByTab = loadingByTab + (tabId to false)
             }
             is TabDestination.ZipArchive -> {
-                isLoading = true
-                ZipEngine.listZipEntries(dest.archivePath, dest.innerPath)
-                    .onSuccess { entries = it }
-                    .onFailure { entries = emptyList(); errorMessage = it.message ?: "Unable to read archive" }
-                isLoading = false
+                loadingByTab = loadingByTab + (tabId to true)
+                val lower = dest.archivePath.lowercase()
+                val res = if (lower.endsWith(".7z")) ArchiveEngine.listSevenZEntries(dest.archivePath)
+                else ZipEngine.listZipEntries(dest.archivePath, dest.innerPath)
+                res.onSuccess { entriesByTab = entriesByTab + (tabId to it) }
+                    .onFailure {
+                        entriesByTab = entriesByTab + (tabId to emptyList())
+                        errorByTab = errorByTab + (tabId to (it.message ?: "Unable to read archive"))
+                    }
+                loadingByTab = loadingByTab + (tabId to false)
             }
         }
     }
@@ -534,6 +586,7 @@ private fun ETExplorerRoot(
     fun titleForDestination(dest: TabDestination): String = when (dest) {
         TabDestination.Home -> "Home"
         is TabDestination.Folder -> if (dest.path == primaryRoot) "Local" else dest.path.substringAfterLast('/').ifEmpty { "/" }
+        is TabDestination.SafFolder -> dest.label
         is TabDestination.Category -> dest.category.label
         is TabDestination.ZipArchive -> dest.archivePath.substringAfterLast('/')
     }
@@ -547,10 +600,11 @@ private fun ETExplorerRoot(
     fun openInTab(dest: TabDestination, forceNew: Boolean = false) {
         if (forceNew || activeTab.destination == TabDestination.Home) {
             val existingIdx = tabs.indexOfFirst { it.destination == dest }
-            if (!forceNew && existingIdx >= 0) activeTabIndex = existingIdx
+            if (!forceNew && existingIdx >= 0) selectTabSmooth(existingIdx)
             else {
+                val nextIndex = tabs.size
                 tabs = tabs + BrowserTab(destination = dest, title = titleForDestination(dest))
-                activeTabIndex = tabs.lastIndex
+                selectTabSmooth(nextIndex)
             }
         } else navigateCurrentTab(dest)
     }
@@ -558,17 +612,48 @@ private fun ETExplorerRoot(
     fun openEntry(entry: FileEntry) {
         if (!entry.isZipEntry) app.preferences.recordHistory(entry.path, entry.name, entry.isDirectory, entry.extension)
         when {
+            entry.path.startsWith("content://") && entry.isDirectory -> {
+                navigateCurrentTab(TabDestination.SafFolder(entry.path, entry.name))
+            }
             entry.isZipEntry && entry.isDirectory ->
                 navigateCurrentTab(TabDestination.ZipArchive(entry.zipContainerPath ?: return, entry.zipEntryPath ?: ""))
             entry.isZipEntry -> Toast.makeText(context, "Extract archive to open inner files", Toast.LENGTH_SHORT).show()
             entry.isDirectory -> navigateCurrentTab(TabDestination.Folder(entry.path))
-            FormatUtils.isZip(entry.extension) -> navigateCurrentTab(TabDestination.ZipArchive(entry.path, ""))
+            FormatUtils.isZip(entry.extension) || entry.extension.equals("7z", true) ->
+                navigateCurrentTab(TabDestination.ZipArchive(entry.path, ""))
+            entry.extension.lowercase() in setOf("apks", "xapk", "apkm") -> {
+                scope.launch {
+                    Toast.makeText(context, "Preparing split APK bundle…", Toast.LENGTH_SHORT).show()
+                    SplitApkInstaller.installBundle(context, entry.path, settings.shizukuEnabled, settings.rootExplorerEnabled)
+                        .onSuccess { res ->
+                            Toast.makeText(context, "Installing ${res.apkCount} split APK(s)" + if (res.obbCount > 0) " + ${res.obbCount} OBB" else "", Toast.LENGTH_LONG).show()
+                        }
+                        .onFailure { Toast.makeText(context, it.message ?: "Split install failed", Toast.LENGTH_LONG).show() }
+                }
+            }
             FormatUtils.isImage(entry.extension) -> {
                 val imgs = entries.filter { !it.isDirectory && !it.isZipEntry && FormatUtils.isImage(it.extension) }.map { it.path }
                 overlay = OverlayScreen.ImageViewer(imgs.ifEmpty { listOf(entry.path) }, imgs.indexOf(entry.path).coerceAtLeast(0))
             }
             FormatUtils.isText(entry.extension) -> overlay = OverlayScreen.TextEditor(entry.path)
-            else -> openWithTarget = entry.path to entry.mimeType
+            else -> {
+                // Respect user's saved "Always" Open With default!
+                val saved = settings.defaultOpenWith[entry.mimeType]
+                val launched = if (saved != null && saved.contains('/')) {
+                    runCatching {
+                        val uri = IntentHelper.uriForFile(context, File(entry.path))
+                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(uri, entry.mimeType.ifBlank { "*/*" })
+                            component = ComponentName(saved.substringBefore('/'), saved.substringAfter('/'))
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(intent)
+                        true
+                    }.getOrDefault(false)
+                } else false
+                if (!launched) openWithTarget = entry.path to entry.mimeType
+            }
         }
     }
 
@@ -583,14 +668,25 @@ private fun ETExplorerRoot(
                     if (trimmed.isEmpty()) navigateCurrentTab(TabDestination.Folder(File(dest.archivePath).parent ?: primaryRoot))
                     else navigateCurrentTab(TabDestination.ZipArchive(dest.archivePath, trimmed.substringBeforeLast('/', "")))
                 }
-                is TabDestination.Folder -> {
+            is TabDestination.Folder -> {
                     val parent = File(dest.path).parent
-                    if (dest.path == primaryRoot || parent == null || dest.path == "/") activeTabIndex = 0
+                    if (dest.path == primaryRoot || parent == null || dest.path == "/") selectTabSmooth(0)
                     else navigateCurrentTab(TabDestination.Folder(parent))
                 }
-                is TabDestination.Category -> activeTabIndex = 0
+                is TabDestination.Category -> selectTabSmooth(0)
+                is TabDestination.SafFolder -> selectTabSmooth(0)
                 TabDestination.Home -> Unit
             }
+        }
+    }
+
+    // Remove stale tabs from cache whenever tabs list shrinks
+    LaunchedEffect(tabs.map { it.id }) {
+        val validIds = tabs.map { it.id }.toSet()
+        if (entriesByTab.keys.any { it !in validIds }) {
+            entriesByTab = entriesByTab.filterKeys { it in validIds }
+            loadingByTab = loadingByTab.filterKeys { it in validIds }
+            errorByTab = errorByTab.filterKeys { it in validIds }
         }
     }
 
@@ -639,8 +735,9 @@ private fun ETExplorerRoot(
             WindowsScreen(
                 tabs = tabs,
                 activeTabIndex = activeTabIndex,
+                tabPreviews = entriesByTab.mapValues { (_, list) -> list.map { it.name } },
                 onBack = { overlay = OverlayScreen.None },
-                onSelectTab = { activeTabIndex = it; overlay = OverlayScreen.None },
+                onSelectTab = { selectTabSmooth(it); overlay = OverlayScreen.None },
                 onToggleLock = { id -> tabs = tabs.map { if (it.id == id) it.copy(isLocked = !it.isLocked) else it } },
                 onCloseTab = { idx ->
                     if (tabs.size > 1) {
@@ -656,7 +753,7 @@ private fun ETExplorerRoot(
                 },
                 onNewTab = {
                     tabs = tabs + BrowserTab(destination = TabDestination.Folder(primaryRoot), title = "Local")
-                    activeTabIndex = tabs.lastIndex
+                    selectTabSmooth(tabs.lastIndex)
                     overlay = OverlayScreen.None
                 }
             )
@@ -677,9 +774,18 @@ private fun ETExplorerRoot(
             return
         }
         OverlayScreen.DiskAnalyzer -> {
-            DiskAnalyzerScreen(app.storageEngine, { overlay = OverlayScreen.None }) {
+            DiskAnalyzerScreen(
+                storageEngine = app.storageEngine,
+                previousSnapshot = settings.lastDiskSnapshot,
+                onSaveSnapshot = { app.preferences.saveDiskSnapshot(it) },
+                onBack = { overlay = OverlayScreen.None }
+            ) {
                 overlay = OverlayScreen.None; openInTab(TabDestination.Folder(it))
             }
+            return
+        }
+        OverlayScreen.DuplicateFinder -> {
+            DuplicateFinderScreen(app.storageEngine) { overlay = OverlayScreen.None }
             return
         }
         OverlayScreen.LargeFiles -> {
@@ -870,7 +976,7 @@ private fun ETExplorerRoot(
                                             }
                                         }
                                     } else {
-                                        Box(modifier = Modifier.size(32.dp).clip(CircleShape).clickable { activeTabIndex = idx }, contentAlignment = Alignment.Center) {
+                                        Box(modifier = Modifier.size(32.dp).clip(CircleShape).clickable { selectTabSmooth(idx) }, contentAlignment = Alignment.Center) {
                                             Icon(tabIcon, tab.title, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f), modifier = Modifier.size(18.dp))
                                         }
                                     }
@@ -942,14 +1048,15 @@ private fun ETExplorerRoot(
                                 BreadcrumbBar("", primaryVolumeFraction, "Library  >  ${dest.category.label}", {}, { showJumpPath = true }, { overlay = OverlayScreen.DiskAnalyzer })
                             }
                         }
+                        is TabDestination.SafFolder -> BreadcrumbBar("", null, "USB / SD  >  ${dest.label}", {}, {}, {})
                         is TabDestination.ZipArchive -> BreadcrumbBar(
                             "", null,
-                            "ZIP  >  ${dest.archivePath.substringAfterLast('/')}" + if (dest.innerPath.isNotEmpty()) " / ${dest.innerPath.trimEnd('/')}" else "",
+                            "Archive  >  ${dest.archivePath.substringAfterLast('/')}" + if (dest.innerPath.isNotEmpty()) " / ${dest.innerPath.trimEnd('/')}" else "",
                             {},
                             {
                                 val outDir = File(dest.archivePath).parentFile?.let { File(it, File(dest.archivePath).nameWithoutExtension) } ?: return@BreadcrumbBar
                                 scope.launch {
-                                    ZipEngine.extractZip(dest.archivePath, outDir).onSuccess {
+                                    ArchiveEngine.extractArchive(dest.archivePath, outDir).onSuccess {
                                         Toast.makeText(context, "Extracted $it file(s)", Toast.LENGTH_SHORT).show()
                                         navigateCurrentTab(TabDestination.Folder(outDir.absolutePath))
                                     }.onFailure { Toast.makeText(context, it.message ?: "Extract failed", Toast.LENGTH_SHORT).show() }
@@ -1045,12 +1152,12 @@ private fun ETExplorerRoot(
                                             showMoreSelectMenu = false; compressPrompt = true
                                         })
                                     }
-                                    if (single != null && (FormatUtils.isZip(single.extension) || single.extension.equals("apk", true))) {
+                                    if (single != null && (FormatUtils.isZip(single.extension) || single.extension.equals("apk", true) || ArchiveEngine.isSupportedExtraArchive(single.name))) {
                                         DropdownMenuItem(text = { Text("Extract to") }, leadingIcon = { Icon(Icons.Rounded.Unarchive, null) }, onClick = {
                                             showMoreSelectMenu = false
                                             val outDir = File(File(single.path).parentFile, File(single.path).nameWithoutExtension)
                                             scope.launch {
-                                                ZipEngine.extractZip(single.path, outDir).onSuccess {
+                                                ArchiveEngine.extractArchive(single.path, outDir).onSuccess {
                                                     Toast.makeText(context, "Extracted $it file(s)", Toast.LENGTH_SHORT).show(); refreshTick++
                                                 }.onFailure { Toast.makeText(context, it.message ?: "Extract failed", Toast.LENGTH_SHORT).show() }
                                             }
@@ -1091,14 +1198,18 @@ private fun ETExplorerRoot(
                 }
             }
         ) { padding ->
-            // Real HorizontalPager sliding transition between open tabs!
+            // Smooth HorizontalPager with per-tab cached lists (zero flash / zero reload jitter!)
             HorizontalPager(
                 state = pagerState,
+                key = { page -> tabs.getOrNull(page)?.id ?: "page_$page" },
+                beyondViewportPageCount = 1,
                 userScrollEnabled = selectedPaths.isEmpty(),
                 modifier = Modifier.fillMaxSize().padding(padding)
             ) { pageIndex ->
                 val tabForPage = tabs.getOrNull(pageIndex) ?: return@HorizontalPager
-                val isCurrentPage = pageIndex == activeTabIndex
+                val pageEntries = entriesByTab[tabForPage.id].orEmpty()
+                val pageLoading = loadingByTab[tabForPage.id] == true
+                val pageError = errorByTab[tabForPage.id]
                 when (val dest = tabForPage.destination) {
                     TabDestination.Home -> HomeScreen(
                         volumes = volumes,
@@ -1111,6 +1222,8 @@ private fun ETExplorerRoot(
                         onOpenFolder = { openInTab(TabDestination.Folder(it)) },
                         onOpenCategory = { openInTab(TabDestination.Category(it)) },
                         onOpenOverlay = { overlay = it },
+                        safMounts = safMounts,
+                        onOpenSafMount = { uri, label -> openInTab(TabDestination.SafFolder(uri, label)) },
                         onMountSaf = { safLauncher.launch(null) }
                     )
                     is TabDestination.Category -> when (dest.category) {
@@ -1126,15 +1239,16 @@ private fun ETExplorerRoot(
                             onOpenProperties = { overlay = OverlayScreen.Properties(it) }
                         )
                         else -> BrowserContent(
-                            entries = if (isCurrentPage) entries else emptyList(),
-                            selectedPaths = if (isCurrentPage) selectedPaths else emptySet(),
+                            entries = pageEntries,
+                            selectedPaths = if (pageIndex == activeTabIndex) selectedPaths else emptySet(),
                             pinnedPaths = settings.pinnedToTopPaths,
                             viewMode = viewMode,
                             iconScale = iconScale,
                             folderColors = settings.folderColors,
-                            isLoading = isCurrentPage && isLoading,
-                            errorMessage = if (isCurrentPage) errorMessage else null,
+                            isLoading = pageLoading,
+                            errorMessage = pageError,
                             thumbnailCache = app.thumbnailCache,
+                            onRefresh = { refreshTick++ },
                             onItemClick = { entry ->
                                 if (selectedPaths.isNotEmpty()) selectedPaths = if (entry.path in selectedPaths) selectedPaths - entry.path else selectedPaths + entry.path
                                 else openEntry(entry)
@@ -1148,15 +1262,16 @@ private fun ETExplorerRoot(
                         )
                     }
                     else -> BrowserContent(
-                        entries = if (isCurrentPage) entries else emptyList(),
-                        selectedPaths = if (isCurrentPage) selectedPaths else emptySet(),
+                        entries = pageEntries,
+                        selectedPaths = if (pageIndex == activeTabIndex) selectedPaths else emptySet(),
                         pinnedPaths = settings.pinnedToTopPaths,
                         viewMode = viewMode,
                         iconScale = iconScale,
                         folderColors = settings.folderColors,
-                        isLoading = isCurrentPage && isLoading,
-                        errorMessage = if (isCurrentPage) errorMessage else null,
+                        isLoading = pageLoading,
+                        errorMessage = pageError,
                         thumbnailCache = app.thumbnailCache,
+                        onRefresh = { refreshTick++ },
                         onItemClick = { entry ->
                             if (selectedPaths.isNotEmpty()) selectedPaths = if (entry.path in selectedPaths) selectedPaths - entry.path else selectedPaths + entry.path
                             else openEntry(entry)
@@ -1403,11 +1518,18 @@ private fun DrawerTreeDot() {
 @Composable
 private fun DrawerTreeItem(label: String, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(start = 28.dp, end = 20.dp, top = 11.dp, bottom = 11.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(start = 24.dp, end = 20.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        DrawerTreeDot()
-        Spacer(Modifier.width(14.dp))
+        // Vertical tree connector line + dot (matches drawer screenshot!)
+        Box(modifier = Modifier.width(16.dp).height(40.dp), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.width(1.dp).height(40.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            DrawerTreeDot()
+        }
+        Spacer(Modifier.width(10.dp))
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -1415,11 +1537,17 @@ private fun DrawerTreeItem(label: String, onClick: () -> Unit) {
 @Composable
 private fun DrawerToggleRow(label: String, checked: Boolean, onToggle: (Boolean) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable { onToggle(!checked) }.padding(start = 28.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onToggle(!checked) }
+            .padding(start = 24.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        DrawerTreeDot()
-        Spacer(Modifier.width(14.dp))
+        Box(modifier = Modifier.width(16.dp).height(42.dp), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.width(1.dp).height(42.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            DrawerTreeDot()
+        }
+        Spacer(Modifier.width(10.dp))
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onToggle)
     }

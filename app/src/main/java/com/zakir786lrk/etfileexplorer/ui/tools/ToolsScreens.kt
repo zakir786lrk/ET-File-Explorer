@@ -74,6 +74,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun DiskAnalyzerScreen(
     storageEngine: StorageEngine,
+    previousSnapshot: Map<String, Long> = emptyMap(),
+    onSaveSnapshot: (Map<String, Long>) -> Unit = {},
     onBack: () -> Unit,
     onOpenFolder: (String) -> Unit
 ) {
@@ -83,7 +85,11 @@ fun DiskAnalyzerScreen(
 
     LaunchedEffect(currentPath) {
         loading = true
-        nodes = storageEngine.analyzeDisk(currentPath)
+        val scanned = storageEngine.analyzeDisk(currentPath)
+        nodes = scanned
+        if (currentPath == storageEngine.primaryStoragePath()) {
+            onSaveSnapshot(scanned.associate { it.path to it.sizeBytes })
+        }
         loading = false
     }
 
@@ -164,10 +170,22 @@ fun DiskAnalyzerScreen(
                             modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape)
                         )
                         Spacer(Modifier.height(2.dp))
+                        val prevSize = previousSnapshot[node.path]
+                        val delta = if (prevSize != null) node.sizeBytes - prevSize else 0L
+                        val deltaText = when {
+                            prevSize == null -> ""
+                            delta > 1024L * 1024L -> "  ·  +${FormatUtils.formatSize(delta)}"
+                            delta < -1024L * 1024L -> "  ·  -${FormatUtils.formatSize(-delta)}"
+                            else -> ""
+                        }
                         Text(
-                            "${(fraction * 100).toInt()}% · ${node.itemCount} item(s)",
+                            "${(fraction * 100).toInt()}% · ${node.itemCount} item(s)$deltaText",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = when {
+                                delta > 1024L * 1024L -> androidx.compose.ui.graphics.Color(0xFFEF5350)
+                                delta < -1024L * 1024L -> androidx.compose.ui.graphics.Color(0xFF66BB6A)
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                         )
                     }
                 }

@@ -51,6 +51,7 @@ data class SettingsSnapshot(
     val history: List<HistoryItem> = emptyList(),
     val folderPrefs: Map<String, FolderPreference> = emptyMap(),
     val folderColors: Map<String, Long> = emptyMap(),
+    val lastDiskSnapshot: Map<String, Long> = emptyMap(),
     val collapsedHomeSections: Set<String> = emptySet()
 )
 
@@ -103,6 +104,7 @@ class AppPreferences(context: Context) {
             history = readJson(KEY_HISTORY, emptyList()),
             folderPrefs = readJson(KEY_FOLDER_PREFS, emptyMap()),
             folderColors = readJson(KEY_FOLDER_COLORS, emptyMap()),
+            lastDiskSnapshot = readJson(KEY_DISK_SNAPSHOT, emptyMap()),
             collapsedHomeSections = readJson(KEY_COLLAPSED, emptySet())
         )
     }
@@ -134,6 +136,7 @@ class AppPreferences(context: Context) {
             .putString(KEY_HISTORY, gson.toJson(snapshot.history))
             .putString(KEY_FOLDER_PREFS, gson.toJson(snapshot.folderPrefs))
             .putString(KEY_FOLDER_COLORS, gson.toJson(snapshot.folderColors))
+            .putString(KEY_DISK_SNAPSHOT, gson.toJson(snapshot.lastDiskSnapshot))
             .putString(KEY_COLLAPSED, gson.toJson(snapshot.collapsedHomeSections))
             .apply()
     }
@@ -210,6 +213,10 @@ class AppPreferences(context: Context) {
         snap.copy(pinnedToTopPaths = next)
     }
 
+    fun saveDiskSnapshot(sizes: Map<String, Long>) = update {
+        it.copy(lastDiskSnapshot = sizes)
+    }
+
     fun toggleHomeSection(sectionKey: String) = update { snap ->
         val next = snap.collapsedHomeSections.toMutableSet()
         if (!next.add(sectionKey)) next.remove(sectionKey)
@@ -253,6 +260,7 @@ class AppPreferences(context: Context) {
         private const val KEY_HISTORY = "history"
         private const val KEY_FOLDER_PREFS = "folder_prefs"
         private const val KEY_FOLDER_COLORS = "folder_colors"
+        private const val KEY_DISK_SNAPSHOT = "disk_snapshot"
         private const val KEY_COLLAPSED = "collapsed_sections"
     }
 }

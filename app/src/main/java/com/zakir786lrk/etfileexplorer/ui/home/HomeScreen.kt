@@ -1,5 +1,10 @@
 package com.zakir786lrk.etfileexplorer.ui.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +32,7 @@ import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Http
@@ -104,6 +110,8 @@ fun HomeScreen(
     onOpenFolder: (String) -> Unit,
     onOpenCategory: (FileCategory) -> Unit,
     onOpenOverlay: (OverlayScreen) -> Unit,
+    safMounts: List<Pair<String, String>> = emptyList(),
+    onOpenSafMount: (String, String) -> Unit = { _, _ -> },
     onMountSaf: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -190,7 +198,7 @@ fun HomeScreen(
             }
         }
 
-        // Card 2: Compact single-line Storage Row with pie chart icon (matches Screenshot 1)
+        // Card 2: Compact single-line Storage Row with pie chart icon
         volumes.forEach { vol ->
             item(key = "vol_${vol.id}") {
                 StorageCompactCard(
@@ -198,6 +206,31 @@ fun HomeScreen(
                     onClick = { onOpenFolder(vol.path) },
                     onPieClick = { onOpenOverlay(OverlayScreen.DiskAnalyzer) }
                 )
+            }
+        }
+
+        // Mounted SAF removable SD / USB drives
+        if (safMounts.isNotEmpty()) {
+            safMounts.forEach { (uri, label) ->
+                item(key = "saf_$uri") {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().clickable { onOpenSafMount(uri, label) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.SdStorage, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("SAF Removable Drive", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -210,10 +243,8 @@ fun HomeScreen(
                 items = listOf(
                     QuickGridItem("Cleaner", Icons.Rounded.CleaningServices) { onOpenOverlay(OverlayScreen.Cleaner) },
                     QuickGridItem("Large Files", Icons.Rounded.Storage) { onOpenOverlay(OverlayScreen.LargeFiles) },
-                    QuickGridItem("Empty dirs", Icons.Rounded.FolderOff) { onOpenOverlay(OverlayScreen.Cleaner) },
-                    QuickGridItem("Find .nomedia", Icons.Rounded.Description) {
-                        onOpenOverlay(OverlayScreen.Search(volumes.firstOrNull()?.path ?: "/"))
-                    }
+                    QuickGridItem("Duplicates", Icons.Rounded.FileCopy) { onOpenOverlay(OverlayScreen.DuplicateFinder) },
+                    QuickGridItem("Empty dirs", Icons.Rounded.FolderOff) { onOpenOverlay(OverlayScreen.Cleaner) }
                 )
             )
         }
@@ -271,7 +302,11 @@ fun HomeScreen(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (!isCollapsed) {
+                    AnimatedVisibility(
+                        visible = !isCollapsed,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
                         if (bookmarks.isEmpty()) {
                             Text(
                                 "No bookmarks yet — select any folder and tap More → Add to favorite.",
@@ -280,8 +315,7 @@ fun HomeScreen(
                                 modifier = Modifier.padding(top = 10.dp)
                             )
                         } else {
-                            Spacer(Modifier.height(10.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 bookmarks.forEach { bm ->
                                     Row(
                                         modifier = Modifier
@@ -419,9 +453,12 @@ private fun CollapsibleSectionCard(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (!collapsed) {
-                Spacer(Modifier.height(14.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            AnimatedVisibility(
+                visible = !collapsed,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(modifier = Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     items.chunked(4).forEach { row ->
                         Row(modifier = Modifier.fillMaxWidth()) {
                             row.forEach { item ->

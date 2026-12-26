@@ -202,6 +202,7 @@ data class SearchFilters(
 sealed interface TabDestination {
     data object Home : TabDestination
     data class Folder(val path: String) : TabDestination
+    data class SafFolder(val uri: String, val label: String) : TabDestination
     data class Category(val category: FileCategory) : TabDestination
     data class ZipArchive(val archivePath: String, val innerPath: String = "") : TabDestination
 }
@@ -219,6 +220,7 @@ sealed interface OverlayScreen {
     data object History : OverlayScreen
     data class Search(val initialPath: String) : OverlayScreen
     data object DiskAnalyzer : OverlayScreen
+    data object DuplicateFinder : OverlayScreen
     data object LargeFiles : OverlayScreen
     data object Cleaner : OverlayScreen
     data object AppManager : OverlayScreen

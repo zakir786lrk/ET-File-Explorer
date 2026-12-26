@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,12 +37,17 @@ import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -223,6 +229,7 @@ fun BreadcrumbBar(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowserContent(
     entries: List<FileEntry>,
@@ -234,6 +241,7 @@ fun BrowserContent(
     isLoading: Boolean,
     errorMessage: String?,
     thumbnailCache: ThumbnailCache,
+    onRefresh: () -> Unit = {},
     onItemClick: (FileEntry) -> Unit,
     onItemLongClick: (FileEntry) -> Unit,
     onToggleSelect: (FileEntry) -> Unit,
@@ -279,59 +287,99 @@ fun BrowserContent(
             }
         }
         viewMode == ViewMode.GRID -> {
-            // Cardless clean grid matching Screenshot 8
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(gridColumns),
-                modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            PullToRefreshBox(
+                isRefreshing = isLoading,
+                onRefresh = onRefresh,
+                modifier = modifier.fillMaxSize()
             ) {
-                items(entries, key = { it.path }) { entry ->
-                    FileGridTile(
-                        entry = entry,
-                        selected = entry.path in selectedPaths,
-                        selectionMode = selectionMode,
-                        isPinned = entry.path in pinnedPaths,
-                        customColor = folderColors[entry.path],
-                        iconSize = gridIconSize,
-                        thumbnailCache = thumbnailCache,
-                        onClick = { onItemClick(entry) },
-                        onLongClick = { onItemLongClick(entry) }
-                    )
+                // Cardless clean grid matching Screenshot 8
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(gridColumns),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(entries, key = { it.path }) { entry ->
+                        FileGridTile(
+                            entry = entry,
+                            selected = entry.path in selectedPaths,
+                            selectionMode = selectionMode,
+                            isPinned = entry.path in pinnedPaths,
+                            customColor = folderColors[entry.path],
+                            iconSize = gridIconSize,
+                            thumbnailCache = thumbnailCache,
+                            onClick = { onItemClick(entry) },
+                            onLongClick = { onItemLongClick(entry) }
+                        )
+                    }
                 }
             }
         }
         else -> {
-            // List (Screenshot 3) or Compact (Screenshot 9) with subtle dividers and right dot/checkbox
-            LazyColumn(
-                modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 12.dp)
+            val listState = rememberLazyListState()
+            val showThumb by remember(entries.size) {
+                derivedStateOf { entries.size > 35 && listState.isScrollInProgress }
+            }
+            val thumbFraction by remember(entries.size) {
+                derivedStateOf {
+                    if (entries.isEmpty()) 0f
+                    else (listState.firstVisibleItemIndex.toFloat() / entries.size.toFloat()).coerceIn(0f, 1f)
+                }
+            }
+            PullToRefreshBox(
+                isRefreshing = isLoading,
+                onRefresh = onRefresh,
+                modifier = modifier.fillMaxSize()
             ) {
-                items(entries, key = { it.path }) { entry ->
-                    FileListRow(
-                        entry = entry,
-                        compact = viewMode == ViewMode.COMPACT,
-                        selected = entry.path in selectedPaths,
-                        selectionMode = selectionMode,
-                        isPinned = entry.path in pinnedPaths,
-                        customColor = folderColors[entry.path],
-                        iconSize = listIconSize,
-                        thumbnailCache = thumbnailCache,
-                        onClick = { onItemClick(entry) },
-                        onLongClick = { onItemLongClick(entry) },
-                        onDotClick = { onToggleSelect(entry) }
-                    )
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                        thickness = 0.6.dp,
-                        modifier = Modifier.padding(horizontal = 14.dp)
-                    )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // List (Screenshot 3) or Compact (Screenshot 9) with subtle dividers and right dot/checkbox
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 12.dp)
+                    ) {
+                        items(entries, key = { it.path }) { entry ->
+                            FileListRow(
+                                entry = entry,
+                                compact = viewMode == ViewMode.COMPACT,
+                                selected = entry.path in selectedPaths,
+                                selectionMode = selectionMode,
+                                isPinned = entry.path in pinnedPaths,
+                                customColor = folderColors[entry.path],
+                                iconSize = listIconSize,
+                                thumbnailCache = thumbnailCache,
+                                onClick = { onItemClick(entry) },
+                                onLongClick = { onLongClickSafe(entry, onItemLongClick) },
+                                onDotClick = { onToggleSelect(entry) }
+                            )
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                                thickness = 0.6.dp,
+                                modifier = Modifier.padding(horizontal = 14.dp)
+                            )
+                        }
+                    }
+
+                    // Fast-scroll position indicator for huge folders
+                    if (showThumb) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(end = 4.dp, top = (thumbFraction * 420).dp)
+                                .width(5.dp)
+                                .height(46.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f))
+                        )
+                    }
                 }
             }
         }
     }
 }
+
+private fun onLongClickSafe(entry: FileEntry, cb: (FileEntry) -> Unit) = cb(entry)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

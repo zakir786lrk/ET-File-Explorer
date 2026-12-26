@@ -71,6 +71,7 @@ import com.zakir786lrk.etfileexplorer.core.storage.FormatUtils
 fun WindowsScreen(
     tabs: List<BrowserTab>,
     activeTabIndex: Int,
+    tabPreviews: Map<String, List<String>> = emptyMap(),
     onBack: () -> Unit,
     onSelectTab: (Int) -> Unit,
     onToggleLock: (String) -> Unit,
@@ -124,34 +125,64 @@ fun WindowsScreen(
                                 )
                                 .clickable { onSelectTab(idx) }
                         ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.Center,
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Icon(
-                                    imageVector = when (tab.destination) {
-                                        TabDestination.Home -> Icons.Rounded.Home
-                                        is TabDestination.Folder -> Icons.Rounded.Folder
-                                        else -> Icons.Rounded.Storage
-                                    },
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(40.dp)
-                                )
-                                Spacer(Modifier.height(10.dp))
-                                Text(
-                                    text = when (val d = tab.destination) {
-                                        TabDestination.Home -> "Categories & Tools"
-                                        is TabDestination.Folder -> d.path
-                                        is TabDestination.Category -> d.category.label
-                                        is TabDestination.ZipArchive -> d.archivePath.substringAfterLast('/')
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            val previewItems = tabPreviews[tab.id].orEmpty()
+                            if (previewItems.isNotEmpty()) {
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(
+                                        when (val d = tab.destination) {
+                                            TabDestination.Home -> "Home"
+                                            is TabDestination.Folder -> d.path
+                                            is TabDestination.SafFolder -> d.label
+                                            is TabDestination.Category -> d.category.label
+                                            is TabDestination.ZipArchive -> d.archivePath.substringAfterLast('/')
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    previewItems.take(6).forEach { itemName ->
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Rounded.Folder, null, tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f), modifier = Modifier.size(12.dp))
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(itemName, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.Center,
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Icon(
+                                        imageVector = when (tab.destination) {
+                                            TabDestination.Home -> Icons.Rounded.Home
+                                            is TabDestination.Folder -> Icons.Rounded.Folder
+                                            else -> Icons.Rounded.Storage
+                                        },
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(40.dp)
+                                    )
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(
+                                        text = when (val d = tab.destination) {
+                                            TabDestination.Home -> "Categories & Tools"
+                                            is TabDestination.Folder -> d.path
+                                            is TabDestination.SafFolder -> d.label
+                                            is TabDestination.Category -> d.category.label
+                                            is TabDestination.ZipArchive -> d.archivePath.substringAfterLast('/')
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
 
