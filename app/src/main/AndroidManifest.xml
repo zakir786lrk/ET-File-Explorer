@@ -64,6 +64,11 @@
             </intent-filter>
         </activity>
 
+        <service
+            android:name=".core.storage.FileTransferService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

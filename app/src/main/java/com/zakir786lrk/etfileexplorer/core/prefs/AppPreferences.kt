@@ -36,6 +36,7 @@ data class SettingsSnapshot(
     val useDynamicColor: Boolean = true,
     val accentPreset: AccentPreset = AccentPreset.ES_BLUE,
     val showHiddenFiles: Boolean = false,
+    val rootExplorerEnabled: Boolean = false,
     val useTrash: Boolean = true,
     val foldersFirst: Boolean = true,
     val defaultViewMode: ViewMode = ViewMode.LIST,
@@ -76,6 +77,7 @@ class AppPreferences(context: Context) {
                 AccentPreset.valueOf(prefs.getString(KEY_ACCENT, AccentPreset.ES_BLUE.name)!!)
             }.getOrDefault(AccentPreset.ES_BLUE),
             showHiddenFiles = prefs.getBoolean(KEY_SHOW_HIDDEN, false),
+            rootExplorerEnabled = prefs.getBoolean(KEY_ROOT_EXPLORER, false),
             useTrash = prefs.getBoolean(KEY_USE_TRASH, true),
             foldersFirst = prefs.getBoolean(KEY_FOLDERS_FIRST, true),
             defaultViewMode = runCatching {
@@ -111,6 +113,7 @@ class AppPreferences(context: Context) {
             .putBoolean(KEY_DYNAMIC_COLOR, snapshot.useDynamicColor)
             .putString(KEY_ACCENT, snapshot.accentPreset.name)
             .putBoolean(KEY_SHOW_HIDDEN, snapshot.showHiddenFiles)
+            .putBoolean(KEY_ROOT_EXPLORER, snapshot.rootExplorerEnabled)
             .putBoolean(KEY_USE_TRASH, snapshot.useTrash)
             .putBoolean(KEY_FOLDERS_FIRST, snapshot.foldersFirst)
             .putString(KEY_VIEW_MODE, snapshot.defaultViewMode.name)
@@ -131,6 +134,7 @@ class AppPreferences(context: Context) {
     fun setAccentPreset(preset: AccentPreset) = update { it.copy(accentPreset = preset) }
     fun setShowHiddenFiles(show: Boolean) = update { it.copy(showHiddenFiles = show) }
     fun toggleHiddenFiles() = update { it.copy(showHiddenFiles = !it.showHiddenFiles) }
+    fun setRootExplorerEnabled(enabled: Boolean) = update { it.copy(rootExplorerEnabled = enabled) }
     fun setUseTrash(enabled: Boolean) = update { it.copy(useTrash = enabled) }
     fun setFoldersFirst(enabled: Boolean) = update { it.copy(foldersFirst = enabled) }
     fun setDefaultViewMode(mode: ViewMode) = update { it.copy(defaultViewMode = mode) }
@@ -216,6 +220,7 @@ class AppPreferences(context: Context) {
         private const val KEY_DYNAMIC_COLOR = "dynamic_color"
         private const val KEY_ACCENT = "accent"
         private const val KEY_SHOW_HIDDEN = "show_hidden"
+        private const val KEY_ROOT_EXPLORER = "root_explorer"
         private const val KEY_USE_TRASH = "use_trash"
         private const val KEY_FOLDERS_FIRST = "folders_first"
         private const val KEY_VIEW_MODE = "view_mode"

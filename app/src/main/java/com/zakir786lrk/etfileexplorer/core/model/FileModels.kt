@@ -136,6 +136,33 @@ data class AppInfoEntry(
     val isSystemApp: Boolean
 )
 
+data class ApkMetadata(
+    val label: String,
+    val packageName: String,
+    val versionName: String,
+    val versionCode: Long,
+    val minSdk: Int,
+    val targetSdk: Int,
+    val isInstalled: Boolean,
+    val installedVersionName: String? = null,
+    val installedVersionCode: Long? = null
+)
+
+data class ApkFileEntry(
+    val path: String,
+    val fileName: String,
+    val sizeBytes: Long,
+    val lastModified: Long,
+    val extension: String,
+    val metadata: ApkMetadata?
+)
+
+sealed interface UndoAction {
+    data class Rename(val currentPath: String, val oldName: String) : UndoAction
+    data class Move(val destPaths: List<String>, val originalParentPath: String) : UndoAction
+    data class Trash(val trashItemIds: List<String>) : UndoAction
+}
+
 data class DiskUsageNode(
     val path: String,
     val name: String,
@@ -190,5 +217,6 @@ sealed interface OverlayScreen {
     data object Settings : OverlayScreen
     data class ImageViewer(val paths: List<String>, val initialIndex: Int) : OverlayScreen
     data class TextEditor(val path: String) : OverlayScreen
+    data class Properties(val entry: FileEntry) : OverlayScreen
     data class ServerPlaceholder(val mode: String) : OverlayScreen
 }

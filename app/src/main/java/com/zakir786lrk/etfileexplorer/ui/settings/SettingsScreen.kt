@@ -31,6 +31,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +60,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    var showImportDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -189,6 +194,19 @@ fun SettingsScreen(
                             }
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showImportDialog = true }
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column {
+                                Text("Import settings & bookmarks", style = MaterialTheme.typography.bodyLarge)
+                                Text("Paste exported JSON to restore", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Column {
                             Text("ET File Explorer v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleSmall)
                             Text(
@@ -202,6 +220,22 @@ fun SettingsScreen(
             }
             item { Spacer(Modifier.height(24.dp)) }
         }
+    }
+
+    if (showImportDialog) {
+        com.zakir786lrk.etfileexplorer.ui.components.TextInputDialog(
+            title = "Import Settings JSON",
+            initialValue = "",
+            label = "Paste JSON",
+            confirmLabel = "Import",
+            onDismiss = { showImportDialog = false },
+            onConfirm = { json ->
+                showImportDialog = false
+                prefs.importFromJson(json)
+                    .onSuccess { Toast.makeText(context, "Settings imported", Toast.LENGTH_SHORT).show() }
+                    .onFailure { Toast.makeText(context, it.message ?: "Invalid JSON", Toast.LENGTH_SHORT).show() }
+            }
+        )
     }
 }
 

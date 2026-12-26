@@ -75,6 +75,56 @@ class TrashManager(private val context: Context) {
         }
     }
 
+    suspend fun moveToTrashReturningIds(paths: List<String>): Result<List<String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val current = _items.value.toMutableList()
+            val addedIds = mutableListOf<String>()
+            for (path in paths) {
+                val src = File(path)
+                if (!src.exists()) continue
+                val id = UUID.randomUUID().toString()
+                val target = File(trashDir, "${id}_${src.name}")
+                val size = if (src.isDirectory) src.walkTopDown().filter { it.isFile }.sumOf { it.length() } else src.length()
+                val ok = src.renameTo(target) || runCatching {
+                    if (src.isDirectory) {
+                        src.copyRecursively(target, overwrite = true) && src.deleteRecursively()
+                    } else {
+                        src.copyTo(target, overwrite = true)
+                        src.delete()
+                    }
+                }.getOrDefault(false)
+                if (ok) {
+                    current.add(
+                        0,
+                        TrashItem(
+                            id = id,
+                            originalPath = src.absolutePath,
+                            trashPath = target.absolutePath,
+                            name = src.name,
+                            isDirectory = target.isDirectory,
+                            size = size,
+                            deletedAt = System.currentTimeMillis()
+                        )
+                    )
+                    addedIds.add(id)
+                }
+            }
+            saveManifest(current)
+            addedIds
+        }
+    }
+
+    suspend fun restoreByIds(ids: List<String>): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            var restored = 0
+            ids.forEach { id ->
+                val item = _items.value.firstOrNull { it.id == id } ?: return@forEach
+                if (restore(item).isSuccess) restored++
+            }
+            restored
+        }
+    }
+
     suspend fun restore(item: TrashItem): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val src = File(item.trashPath)
