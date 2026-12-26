@@ -2,3 +2,5 @@
 -keepclassmembers class com.zakir786lrk.etfileexplorer.core.prefs.** { *; }
 -keepclassmembers class com.zakir786lrk.etfileexplorer.core.storage.TrashItem { *; }
 -keepclassmembers class com.zakir786lrk.etfileexplorer.core.model.BookmarkItem { *; }
+-keepclassmembers class com.zakir786lrk.etfileexplorer.core.model.HistoryItem { *; }
+-keepclassmembers class com.zakir786lrk.etfileexplorer.core.model.FolderPreference { *; }

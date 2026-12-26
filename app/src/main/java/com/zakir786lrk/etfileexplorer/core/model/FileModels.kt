@@ -6,18 +6,18 @@ enum class FileCategory(val label: String) {
     IMAGES("Images"),
     VIDEOS("Videos"),
     AUDIO("Audio"),
+    APPS("APP"),
     DOCUMENTS("Documents"),
-    APPS("Apps"),
-    ARCHIVES("Archives"),
+    ARCHIVES("Compressed"),
     DOWNLOADS("Downloads"),
-    RECENT("Recent")
+    RECENT("New Files")
 }
 
 enum class SortField(val label: String) {
     NAME("Name"),
-    DATE("Date"),
+    TYPE("Type"),
     SIZE("Size"),
-    TYPE("Type")
+    DATE("Date")
 }
 
 enum class SortOrder(val label: String) {
@@ -26,9 +26,15 @@ enum class SortOrder(val label: String) {
 }
 
 enum class ViewMode(val label: String) {
-    LIST("List"),
-    DETAILED("Detailed"),
-    GRID("Grid")
+    GRID("Grid"),
+    COMPACT("Compact"),
+    LIST("List")
+}
+
+enum class IconScale(val label: String) {
+    BIGGER("Bigger"),
+    MEDIUM("Medium"),
+    SMALLER("Smaller")
 }
 
 enum class ClipboardMode {
@@ -48,6 +54,7 @@ data class FileEntry(
     val extension: String,
     val mimeType: String,
     val isHidden: Boolean,
+    val permissions: String = "",
     val isSymlink: Boolean = false,
     val symlinkTarget: String? = null,
     val childCount: Int? = null,
@@ -76,6 +83,14 @@ data class BookmarkItem(
     val colorHex: Long? = null
 )
 
+data class HistoryItem(
+    val path: String,
+    val name: String,
+    val isDirectory: Boolean,
+    val extension: String,
+    val visitedAt: Long
+)
+
 data class ClipboardState(
     val mode: ClipboardMode,
     val paths: List<String>
@@ -83,6 +98,7 @@ data class ClipboardState(
 
 data class FolderPreference(
     val viewMode: ViewMode? = null,
+    val iconScale: IconScale? = null,
     val sortField: SortField? = null,
     val sortOrder: SortOrder? = null
 )
@@ -156,11 +172,14 @@ sealed interface TabDestination {
 data class BrowserTab(
     val id: String = UUID.randomUUID().toString(),
     val destination: TabDestination,
-    val title: String
+    val title: String,
+    val isLocked: Boolean = false
 )
 
 sealed interface OverlayScreen {
     data object None : OverlayScreen
+    data object Windows : OverlayScreen
+    data object History : OverlayScreen
     data class Search(val initialPath: String) : OverlayScreen
     data object DiskAnalyzer : OverlayScreen
     data object LargeFiles : OverlayScreen

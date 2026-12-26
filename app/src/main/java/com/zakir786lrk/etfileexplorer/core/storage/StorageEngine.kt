@@ -133,6 +133,13 @@ class StorageEngine(private val context: Context) {
             } else file.lastModified()
         }.getOrDefault(file.lastModified())
 
+        val perms = buildString {
+            append(if (isDir) 'd' else '-')
+            append(if (file.canRead()) 'r' else '-')
+            append(if (file.canWrite()) 'w' else '-')
+            if (file.canExecute() && !isDir) append('x')
+        }
+
         return FileEntry(
             path = file.absolutePath,
             name = file.name,
@@ -142,6 +149,7 @@ class StorageEngine(private val context: Context) {
             extension = ext,
             mimeType = FormatUtils.guessMimeType(file.name, isDir),
             isHidden = file.name.startsWith("."),
+            permissions = perms,
             isSymlink = isSymlink,
             symlinkTarget = symlinkTarget,
             childCount = childCount
@@ -393,6 +401,21 @@ class StorageEngine(private val context: Context) {
                 if (src.renameTo(dest)) renamed++
             }
             renamed
+        }
+    }
+
+    suspend fun toggleHiddenNames(paths: List<String>): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            var changed = 0
+            paths.forEach { p ->
+                val src = File(p)
+                if (!src.exists()) return@forEach
+                val nextName = if (src.name.startsWith(".")) src.name.removePrefix(".") else ".${src.name}"
+                if (nextName.isBlank()) return@forEach
+                val dest = File(src.parentFile, nextName)
+                if (!dest.exists() && src.renameTo(dest)) changed++
+            }
+            changed
         }
     }
 

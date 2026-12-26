@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.zakir786lrk.etfileexplorer.BuildConfig
+import com.zakir786lrk.etfileexplorer.core.model.IconScale
 import com.zakir786lrk.etfileexplorer.core.model.ViewMode
 import com.zakir786lrk.etfileexplorer.core.prefs.AccentPreset
 import com.zakir786lrk.etfileexplorer.core.prefs.AppPreferences
@@ -154,13 +155,13 @@ fun SettingsScreen(
                                 )
                             }
                         }
-                        Text("Grid columns (${settings.gridColumns})", style = MaterialTheme.typography.titleSmall)
+                        Text("Icon scale", style = MaterialTheme.typography.titleSmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            (2..5).forEach { cols ->
+                            IconScale.entries.forEach { scale ->
                                 FilterChip(
-                                    selected = settings.gridColumns == cols,
-                                    onClick = { prefs.setGridColumns(cols) },
-                                    label = { Text("$cols") }
+                                    selected = settings.defaultIconScale == scale,
+                                    onClick = { prefs.setDefaultIconScale(scale) },
+                                    label = { Text(scale.label) }
                                 )
                             }
                         }

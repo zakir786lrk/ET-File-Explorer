@@ -14,7 +14,7 @@ object FormatUtils {
         SimpleDateFormat("MMM d, yyyy HH:mm", Locale.getDefault())
     }
     private val shortDateFormat = ThreadLocal.withInitial {
-        SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
+        SimpleDateFormat("MM/dd/yy hh:mm a", Locale.getDefault())
     }
 
     val imageExtensions = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "avif", "svg")

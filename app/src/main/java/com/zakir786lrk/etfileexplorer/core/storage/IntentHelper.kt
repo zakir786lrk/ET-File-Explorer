@@ -7,6 +7,11 @@ import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
+import com.zakir786lrk.etfileexplorer.MainActivity
+import com.zakir786lrk.etfileexplorer.R
 import java.io.File
 
 object IntentHelper {
@@ -97,6 +102,29 @@ object IntentHelper {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
+        }
+    }
+
+    fun pinToDesktop(context: Context, path: String, label: String, isDirectory: Boolean) {
+        runCatching {
+            if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
+                Toast.makeText(context, "Launcher does not support pinned shortcuts", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val targetIntent = Intent(context, MainActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                putExtra("et_open_path", path)
+                putExtra("et_is_dir", isDirectory)
+            }
+            val shortcut = ShortcutInfoCompat.Builder(context, "et_pin_${path.hashCode()}")
+                .setShortLabel(label.take(25))
+                .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
+                .setIntent(targetIntent)
+                .build()
+            ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)
+            Toast.makeText(context, "Shortcut requested for $label", Toast.LENGTH_SHORT).show()
+        }.onFailure {
+            Toast.makeText(context, "Could not add shortcut", Toast.LENGTH_SHORT).show()
         }
     }
 
