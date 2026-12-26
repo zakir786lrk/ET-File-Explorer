@@ -6,11 +6,21 @@ enum class FileCategory(val label: String) {
     IMAGES("Images"),
     VIDEOS("Videos"),
     AUDIO("Audio"),
-    APPS("APP"),
+    APPS("Apps"),
+    APKS("APKs"),
     DOCUMENTS("Documents"),
     ARCHIVES("Compressed"),
     DOWNLOADS("Downloads"),
     RECENT("New Files")
+}
+
+enum class DocSubFilter(val label: String, val extensions: Set<String>) {
+    DOC("DOC", setOf("doc", "docx", "rtf", "odt")),
+    XLS("XLS", setOf("xls", "xlsx", "csv", "ods")),
+    PPT("PPT", setOf("ppt", "pptx", "odp")),
+    PDF("PDF", setOf("pdf")),
+    TXT("TXT", setOf("txt", "md", "log", "json", "xml", "yaml", "yml", "ini", "kt", "java", "py", "js", "html", "css", "sh")),
+    EBOOK("EBOOK", setOf("epub", "mobi", "azw3", "fb2", "djvu"))
 }
 
 enum class SortField(val label: String) {

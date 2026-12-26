@@ -37,6 +37,9 @@ data class SettingsSnapshot(
     val accentPreset: AccentPreset = AccentPreset.ES_BLUE,
     val showHiddenFiles: Boolean = false,
     val rootExplorerEnabled: Boolean = false,
+    val shizukuEnabled: Boolean = false,
+    val safTreeUris: List<String> = emptyList(),
+    val defaultOpenWith: Map<String, String> = emptyMap(),
     val useTrash: Boolean = true,
     val foldersFirst: Boolean = true,
     val defaultViewMode: ViewMode = ViewMode.LIST,
@@ -78,6 +81,9 @@ class AppPreferences(context: Context) {
             }.getOrDefault(AccentPreset.ES_BLUE),
             showHiddenFiles = prefs.getBoolean(KEY_SHOW_HIDDEN, false),
             rootExplorerEnabled = prefs.getBoolean(KEY_ROOT_EXPLORER, false),
+            shizukuEnabled = prefs.getBoolean(KEY_SHIZUKU, false),
+            safTreeUris = readJson(KEY_SAF_URIS, emptyList()),
+            defaultOpenWith = readJson(KEY_DEFAULT_OPEN_WITH, emptyMap()),
             useTrash = prefs.getBoolean(KEY_USE_TRASH, true),
             foldersFirst = prefs.getBoolean(KEY_FOLDERS_FIRST, true),
             defaultViewMode = runCatching {
@@ -114,6 +120,9 @@ class AppPreferences(context: Context) {
             .putString(KEY_ACCENT, snapshot.accentPreset.name)
             .putBoolean(KEY_SHOW_HIDDEN, snapshot.showHiddenFiles)
             .putBoolean(KEY_ROOT_EXPLORER, snapshot.rootExplorerEnabled)
+            .putBoolean(KEY_SHIZUKU, snapshot.shizukuEnabled)
+            .putString(KEY_SAF_URIS, gson.toJson(snapshot.safTreeUris))
+            .putString(KEY_DEFAULT_OPEN_WITH, gson.toJson(snapshot.defaultOpenWith))
             .putBoolean(KEY_USE_TRASH, snapshot.useTrash)
             .putBoolean(KEY_FOLDERS_FIRST, snapshot.foldersFirst)
             .putString(KEY_VIEW_MODE, snapshot.defaultViewMode.name)
@@ -135,6 +144,15 @@ class AppPreferences(context: Context) {
     fun setShowHiddenFiles(show: Boolean) = update { it.copy(showHiddenFiles = show) }
     fun toggleHiddenFiles() = update { it.copy(showHiddenFiles = !it.showHiddenFiles) }
     fun setRootExplorerEnabled(enabled: Boolean) = update { it.copy(rootExplorerEnabled = enabled) }
+    fun setShizukuEnabled(enabled: Boolean) = update { it.copy(shizukuEnabled = enabled) }
+    fun addSafTreeUri(uriString: String) = update { snap ->
+        if (uriString in snap.safTreeUris) snap else snap.copy(safTreeUris = snap.safTreeUris + uriString)
+    }
+    fun setDefaultOpenWith(mimeKey: String, component: String) = update { snap ->
+        val next = snap.defaultOpenWith.toMutableMap()
+        next[mimeKey] = component
+        snap.copy(defaultOpenWith = next)
+    }
     fun setUseTrash(enabled: Boolean) = update { it.copy(useTrash = enabled) }
     fun setFoldersFirst(enabled: Boolean) = update { it.copy(foldersFirst = enabled) }
     fun setDefaultViewMode(mode: ViewMode) = update { it.copy(defaultViewMode = mode) }
@@ -221,6 +239,9 @@ class AppPreferences(context: Context) {
         private const val KEY_ACCENT = "accent"
         private const val KEY_SHOW_HIDDEN = "show_hidden"
         private const val KEY_ROOT_EXPLORER = "root_explorer"
+        private const val KEY_SHIZUKU = "shizuku_enabled"
+        private const val KEY_SAF_URIS = "saf_tree_uris"
+        private const val KEY_DEFAULT_OPEN_WITH = "default_open_with"
         private const val KEY_USE_TRASH = "use_trash"
         private const val KEY_FOLDERS_FIRST = "folders_first"
         private const val KEY_VIEW_MODE = "view_mode"

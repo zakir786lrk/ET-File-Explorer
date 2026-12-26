@@ -10,12 +10,12 @@ import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckBox
@@ -48,6 +51,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -61,6 +65,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.ListAlt
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OpenInNew
@@ -108,8 +113,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -121,6 +124,7 @@ import com.zakir786lrk.etfileexplorer.core.model.BrowserTab
 import com.zakir786lrk.etfileexplorer.core.model.ClipboardMode
 import com.zakir786lrk.etfileexplorer.core.model.ClipboardState
 import com.zakir786lrk.etfileexplorer.core.model.ConflictAction
+import com.zakir786lrk.etfileexplorer.core.model.DocSubFilter
 import com.zakir786lrk.etfileexplorer.core.model.FileCategory
 import com.zakir786lrk.etfileexplorer.core.model.FileEntry
 import com.zakir786lrk.etfileexplorer.core.model.FolderPreference
@@ -132,25 +136,30 @@ import com.zakir786lrk.etfileexplorer.core.storage.FileTransferService
 import com.zakir786lrk.etfileexplorer.core.storage.FormatUtils
 import com.zakir786lrk.etfileexplorer.core.storage.IntentHelper
 import com.zakir786lrk.etfileexplorer.core.storage.RootManager
+import com.zakir786lrk.etfileexplorer.core.storage.ShizukuManager
 import com.zakir786lrk.etfileexplorer.ui.browser.BreadcrumbBar
 import com.zakir786lrk.etfileexplorer.ui.browser.BrowserContent
+import com.zakir786lrk.etfileexplorer.ui.browser.DocumentsFilterBar
 import com.zakir786lrk.etfileexplorer.ui.components.BatchRenameDialog
 import com.zakir786lrk.etfileexplorer.ui.components.ConfirmDialog
 import com.zakir786lrk.etfileexplorer.ui.components.ConflictResolutionDialog
 import com.zakir786lrk.etfileexplorer.ui.components.FolderPickerDialog
 import com.zakir786lrk.etfileexplorer.ui.components.NewItemChoiceDialog
+import com.zakir786lrk.etfileexplorer.ui.components.OpenAsDialog
+import com.zakir786lrk.etfileexplorer.ui.components.OpenWithDialog
 import com.zakir786lrk.etfileexplorer.ui.components.TextInputDialog
 import com.zakir786lrk.etfileexplorer.ui.components.ViewAndSortSheet
 import com.zakir786lrk.etfileexplorer.ui.home.HomeScreen
 import com.zakir786lrk.etfileexplorer.ui.search.SearchScreen
 import com.zakir786lrk.etfileexplorer.ui.settings.SettingsScreen
 import com.zakir786lrk.etfileexplorer.ui.theme.ETFileExplorerTheme
-import com.zakir786lrk.etfileexplorer.ui.tools.AppsAndApksPane
 import com.zakir786lrk.etfileexplorer.ui.tools.BookmarksScreen
 import com.zakir786lrk.etfileexplorer.ui.tools.CleanerScreen
 import com.zakir786lrk.etfileexplorer.ui.tools.DiskAnalyzerScreen
 import com.zakir786lrk.etfileexplorer.ui.tools.HistoryScreen
+import com.zakir786lrk.etfileexplorer.ui.tools.InstalledAppsPane
 import com.zakir786lrk.etfileexplorer.ui.tools.LargeFilesScreen
+import com.zakir786lrk.etfileexplorer.ui.tools.LocalApksPane
 import com.zakir786lrk.etfileexplorer.ui.tools.PropertiesScreen
 import com.zakir786lrk.etfileexplorer.ui.tools.ServerPlaceholderScreen
 import com.zakir786lrk.etfileexplorer.ui.tools.TrashScreen
@@ -160,12 +169,27 @@ import com.zakir786lrk.etfileexplorer.ui.viewer.TextEditorScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import rikka.shizuku.Shizuku
 import java.io.File
 import java.io.FileOutputStream
 
 class MainActivity : ComponentActivity() {
 
     private var accessVersion by mutableIntStateOf(0)
+
+    private val shizukuPermListener = Shizuku.OnRequestPermissionResultListener { reqCode, result ->
+        if (reqCode == ShizukuManager.REQ_CODE) {
+            val app = application as ETApplication
+            val granted = result == PackageManager.PERMISSION_GRANTED
+            app.preferences.setShizukuEnabled(granted)
+            Toast.makeText(
+                this,
+                if (granted) "Shizuku access granted" else "Shizuku permission denied",
+                Toast.LENGTH_SHORT
+            ).show()
+            accessVersion++
+        }
+    }
 
     private val legacyPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -174,6 +198,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        runCatching { Shizuku.addRequestPermissionResultListener(shizukuPermListener) }
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             val needed = listOf(
@@ -230,6 +255,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onDestroy() {
+        runCatching { Shizuku.removeRequestPermissionResultListener(shizukuPermListener) }
+        super.onDestroy()
+    }
+
     override fun onResume() {
         super.onResume()
         accessVersion++
@@ -259,6 +289,22 @@ private fun ETExplorerRoot(
     var hasAllFilesAccess by remember { mutableStateOf(app.storageEngine.hasAllFilesAccess()) }
     var volumes by remember { mutableStateOf<List<StorageVolumeInfo>>(emptyList()) }
 
+    // SAF Document Tree launcher for SD Card / USB OTG (H2)
+    val safLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+                app.preferences.addSafTreeUri(uri.toString())
+                Toast.makeText(context, "Mounted removable storage", Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(context, "Could not persist storage access", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     var tabs by remember {
         mutableStateOf(
             listOf(
@@ -268,9 +314,24 @@ private fun ETExplorerRoot(
         )
     }
     var activeTabIndex by remember { mutableIntStateOf(0) }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabs.size })
     val activeTab = tabs.getOrElse(activeTabIndex) { tabs.first() }
 
+    // Bidirectional sync between activeTabIndex & HorizontalPager smooth slide animation
+    LaunchedEffect(pagerState.currentPage) {
+        if (pagerState.currentPage != activeTabIndex && pagerState.currentPage < tabs.size) {
+            activeTabIndex = pagerState.currentPage
+        }
+    }
+    LaunchedEffect(activeTabIndex, tabs.size) {
+        val safeTarget = activeTabIndex.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
+        if (pagerState.currentPage != safeTarget) {
+            pagerState.animateScrollToPage(safeTarget)
+        }
+    }
+
     var entries by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
+    var docFilter by remember { mutableStateOf<DocSubFilter?>(null) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var refreshTick by remember { mutableIntStateOf(0) }
@@ -279,20 +340,22 @@ private fun ETExplorerRoot(
     var clipboard by remember { mutableStateOf<ClipboardState?>(null) }
     var overlay by remember { mutableStateOf<OverlayScreen>(OverlayScreen.None) }
 
-    // Pending conflict transfer request
+    // Open As -> Open With two-step dialogs (Screenshots 5 & 6)
+    var openAsTarget by remember { mutableStateOf<FileEntry?>(null) }
+    var openWithTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    // Pending conflict transfer & Save To
     var pendingTransfer by remember { mutableStateOf<Triple<List<String>, String, Boolean>?>(null) }
     var pendingConflictCount by remember { mutableIntStateOf(0) }
-
-    // Share Save-To target picker state
     var showSaveToPicker by remember { mutableStateOf(incomingUris.isNotEmpty() || !incomingText.isNullOrBlank()) }
 
-    // Drawer accordion states (Screenshot 2)
+    // Drawer accordions
     var drawerStorageOpen by remember { mutableStateOf(true) }
     var drawerBookmarksOpen by remember { mutableStateOf(false) }
     var drawerTypeOpen by remember { mutableStateOf(false) }
     var drawerToolsOpen by remember { mutableStateOf(false) }
 
-    // Menus & dialogs
+    // Dialog states
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showNewChoice by remember { mutableStateOf(false) }
     var showCreateFolder by remember { mutableStateOf(false) }
@@ -317,11 +380,7 @@ private fun ETExplorerRoot(
 
     fun offerUndo(message: String, undoAction: UndoAction) {
         scope.launch {
-            val res = snackbarHostState.showSnackbar(
-                message = message,
-                actionLabel = "UNDO",
-                duration = SnackbarDuration.Short
-            )
+            val res = snackbarHostState.showSnackbar(message, actionLabel = "UNDO", duration = SnackbarDuration.Short)
             if (res == SnackbarResult.ActionPerformed) {
                 when (undoAction) {
                     is UndoAction.Rename -> app.storageEngine.rename(undoAction.currentPath, undoAction.oldName)
@@ -334,6 +393,28 @@ private fun ETExplorerRoot(
     }
 
     fun startTransferWithConflictCheck(sources: List<String>, dest: String, move: Boolean) {
+        val protected = dest.contains("/Android/data") || dest.contains("/Android/obb") || dest.startsWith("/system")
+        if (protected && (settings.shizukuEnabled || settings.rootExplorerEnabled)) {
+            scope.launch {
+                var ok = 0
+                sources.forEach { src ->
+                    val target = "$dest/${File(src).name}"
+                    val res = when {
+                        settings.shizukuEnabled && ShizukuManager.hasPermission() -> {
+                            if (move) ShizukuManager.rename(src, target) else ShizukuManager.copy(src, target)
+                        }
+                        settings.rootExplorerEnabled -> {
+                            if (move) RootManager.renameRoot(src, target) else RootManager.copyRoot(src, target)
+                        }
+                        else -> Result.failure(IllegalStateException("No privileged access"))
+                    }
+                    if (res.isSuccess) ok++
+                }
+                Toast.makeText(context, "${if (move) "Moved" else "Copied"} $ok/${sources.size} item(s)", Toast.LENGTH_SHORT).show()
+                refreshTick++
+            }
+            return
+        }
         val conflicts = sources.count { src -> File(dest, File(src).name).exists() }
         if (conflicts > 0) {
             pendingTransfer = Triple(sources, dest, move)
@@ -375,8 +456,10 @@ private fun ETExplorerRoot(
 
     LaunchedEffect(
         activeTab.destination,
+        docFilter,
         settings.showHiddenFiles,
         settings.rootExplorerEnabled,
+        settings.shizukuEnabled,
         sortField,
         sortOrder,
         settings.foldersFirst,
@@ -389,35 +472,52 @@ private fun ETExplorerRoot(
         when (val dest = activeTab.destination) {
             TabDestination.Home -> { entries = emptyList(); isLoading = false }
             is TabDestination.Category -> {
-                if (dest.category == FileCategory.APPS) {
+                if (dest.category == FileCategory.APPS || dest.category == FileCategory.APKS) {
                     entries = emptyList(); isLoading = false
                 } else {
                     isLoading = true
-                    entries = applyPinnedOrder(
-                        app.storageEngine.listCategory(dest.category, settings.showHiddenFiles, sortField, sortOrder)
-                    )
+                    val raw = app.storageEngine.listCategory(dest.category, settings.showHiddenFiles, sortField, sortOrder)
+                    val filtered = if (dest.category == FileCategory.DOCUMENTS && docFilter != null) {
+                        val exts = docFilter!!.extensions
+                        raw.filter { it.extension.lowercase() in exts }
+                    } else raw
+                    entries = applyPinnedOrder(filtered)
                     isLoading = false
                 }
             }
             is TabDestination.Folder -> {
                 isLoading = true
-                val normalRes = app.storageEngine.listDirectory(dest.path, settings.showHiddenFiles, sortField, sortOrder, settings.foldersFirst)
-                if (normalRes.isSuccess) {
-                    entries = applyPinnedOrder(normalRes.getOrThrow())
-                    app.preferences.recordHistory(dest.path, File(dest.path).name.ifEmpty { "/" }, true, "")
-                } else if (settings.rootExplorerEnabled) {
-                    RootManager.listDirectoryRoot(dest.path, settings.showHiddenFiles)
-                        .onSuccess {
-                            entries = applyPinnedOrder(app.storageEngine.sortEntries(it, sortField, sortOrder, settings.foldersFirst))
-                            app.preferences.recordHistory(dest.path, File(dest.path).name.ifEmpty { "/" }, true, "")
-                        }
-                        .onFailure { err ->
-                            entries = emptyList()
-                            errorMessage = err.message ?: "Root access denied"
-                        }
+                val isAndroidRestricted = dest.path.contains("/Android/data") || dest.path.contains("/Android/obb")
+                val normalRes = if (isAndroidRestricted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    Result.failure(SecurityException("Restricted by Android"))
                 } else {
-                    entries = emptyList()
-                    errorMessage = normalRes.exceptionOrNull()?.message ?: "Access denied (enable Root Explorer in drawer for system folders)"
+                    app.storageEngine.listDirectory(dest.path, settings.showHiddenFiles, sortField, sortOrder, settings.foldersFirst)
+                }
+                when {
+                    normalRes.isSuccess -> {
+                        entries = applyPinnedOrder(normalRes.getOrThrow())
+                        app.preferences.recordHistory(dest.path, File(dest.path).name.ifEmpty { "/" }, true, "")
+                    }
+                    settings.shizukuEnabled && ShizukuManager.hasPermission() -> {
+                        ShizukuManager.listDirectory(dest.path, settings.showHiddenFiles)
+                            .onSuccess {
+                                entries = applyPinnedOrder(app.storageEngine.sortEntries(it, sortField, sortOrder, settings.foldersFirst))
+                                app.preferences.recordHistory(dest.path, File(dest.path).name.ifEmpty { "/" }, true, "")
+                            }
+                            .onFailure { err -> entries = emptyList(); errorMessage = err.message ?: "Shizuku read failed" }
+                    }
+                    settings.rootExplorerEnabled -> {
+                        RootManager.listDirectoryRoot(dest.path, settings.showHiddenFiles)
+                            .onSuccess {
+                                entries = applyPinnedOrder(app.storageEngine.sortEntries(it, sortField, sortOrder, settings.foldersFirst))
+                                app.preferences.recordHistory(dest.path, File(dest.path).name.ifEmpty { "/" }, true, "")
+                            }
+                            .onFailure { err -> entries = emptyList(); errorMessage = err.message ?: "Root read failed" }
+                    }
+                    else -> {
+                        entries = emptyList()
+                        errorMessage = "Restricted folder. Enable Shizuku (non-root) or Root Explorer in the drawer to browse."
+                    }
                 }
                 isLoading = false
             }
@@ -452,9 +552,7 @@ private fun ETExplorerRoot(
                 tabs = tabs + BrowserTab(destination = dest, title = titleForDestination(dest))
                 activeTabIndex = tabs.lastIndex
             }
-        } else {
-            navigateCurrentTab(dest)
-        }
+        } else navigateCurrentTab(dest)
     }
 
     fun openEntry(entry: FileEntry) {
@@ -470,7 +568,7 @@ private fun ETExplorerRoot(
                 overlay = OverlayScreen.ImageViewer(imgs.ifEmpty { listOf(entry.path) }, imgs.indexOf(entry.path).coerceAtLeast(0))
             }
             FormatUtils.isText(entry.extension) -> overlay = OverlayScreen.TextEditor(entry.path)
-            else -> IntentHelper.openFile(context, entry.path, entry.mimeType)
+            else -> openWithTarget = entry.path to entry.mimeType
         }
     }
 
@@ -507,8 +605,7 @@ private fun ETExplorerRoot(
                 rootEnabled = settings.rootExplorerEnabled,
                 onBack = { overlay = OverlayScreen.None },
                 onOpenContainingFolder = { folder ->
-                    overlay = OverlayScreen.None
-                    openInTab(TabDestination.Folder(folder))
+                    overlay = OverlayScreen.None; openInTab(TabDestination.Folder(folder))
                 }
             )
             return
@@ -517,20 +614,22 @@ private fun ETExplorerRoot(
             Scaffold(
                 topBar = {
                     TopAppBar(
-                        title = { Text("App Manager") },
+                        title = { Text("Apps") },
                         navigationIcon = {
                             IconButton(onClick = { overlay = OverlayScreen.None }) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back")
                             }
                         }
                     )
                 }
             ) { pad ->
-                AppsAndApksPane(
+                InstalledAppsPane(
                     storageEngine = app.storageEngine,
-                    thumbnailCache = app.thumbnailCache,
                     rootEnabled = settings.rootExplorerEnabled,
-                    onOpenProperties = { overlay = OverlayScreen.Properties(it) },
+                    onViewApkContent = { apkPath ->
+                        overlay = OverlayScreen.None
+                        openInTab(TabDestination.ZipArchive(apkPath, ""), forceNew = true)
+                    },
                     modifier = Modifier.padding(pad)
                 )
             }
@@ -564,17 +663,11 @@ private fun ETExplorerRoot(
             return
         }
         OverlayScreen.History -> {
-            HistoryScreen(
-                volumes = volumes,
-                history = settings.history,
-                onBack = { overlay = OverlayScreen.None },
-                onClearHistory = { app.preferences.clearHistory() },
-                onOpenPath = { path, isDir ->
-                    overlay = OverlayScreen.None
-                    if (isDir) openInTab(TabDestination.Folder(path))
-                    else File(path).takeIf { it.exists() }?.let { openEntry(app.storageEngine.toFileEntry(it)) }
-                }
-            )
+            HistoryScreen(volumes, settings.history, { overlay = OverlayScreen.None }, { app.preferences.clearHistory() }) { path, isDir ->
+                overlay = OverlayScreen.None
+                if (isDir) openInTab(TabDestination.Folder(path))
+                else File(path).takeIf { it.exists() }?.let { openEntry(app.storageEngine.toFileEntry(it)) }
+            }
             return
         }
         is OverlayScreen.Search -> {
@@ -595,39 +688,18 @@ private fun ETExplorerRoot(
             }
             return
         }
-        OverlayScreen.Cleaner -> {
-            CleanerScreen(app.storageEngine) { overlay = OverlayScreen.None }
-            return
-        }
-        OverlayScreen.Trash -> {
-            TrashScreen(trashItems, app.trashManager) { overlay = OverlayScreen.None }
-            return
-        }
+        OverlayScreen.Cleaner -> { CleanerScreen(app.storageEngine) { overlay = OverlayScreen.None }; return }
+        OverlayScreen.Trash -> { TrashScreen(trashItems, app.trashManager) { overlay = OverlayScreen.None }; return }
         OverlayScreen.Bookmarks -> {
-            BookmarksScreen(
-                bookmarks = settings.bookmarks,
-                onBack = { overlay = OverlayScreen.None },
-                onOpenFolder = { overlay = OverlayScreen.None; openInTab(TabDestination.Folder(it)) },
-                onRemove = { app.preferences.removeBookmark(it) }
-            )
+            BookmarksScreen(settings.bookmarks, { overlay = OverlayScreen.None }, { overlay = OverlayScreen.None; openInTab(TabDestination.Folder(it)) }) {
+                app.preferences.removeBookmark(it)
+            }
             return
         }
-        OverlayScreen.Settings -> {
-            SettingsScreen(settings, app.preferences) { overlay = OverlayScreen.None }
-            return
-        }
-        is OverlayScreen.ImageViewer -> {
-            ImageViewerScreen(current.paths, current.initialIndex) { overlay = OverlayScreen.None }
-            return
-        }
-        is OverlayScreen.TextEditor -> {
-            TextEditorScreen(current.path, app.storageEngine) { overlay = OverlayScreen.None }
-            return
-        }
-        is OverlayScreen.ServerPlaceholder -> {
-            ServerPlaceholderScreen(current.mode) { overlay = OverlayScreen.None }
-            return
-        }
+        OverlayScreen.Settings -> { SettingsScreen(settings, app.preferences) { overlay = OverlayScreen.None }; return }
+        is OverlayScreen.ImageViewer -> { ImageViewerScreen(current.paths, current.initialIndex) { overlay = OverlayScreen.None }; return }
+        is OverlayScreen.TextEditor -> { TextEditorScreen(current.path, app.storageEngine) { overlay = OverlayScreen.None }; return }
+        is OverlayScreen.ServerPlaceholder -> { ServerPlaceholderScreen(current.mode) { overlay = OverlayScreen.None }; return }
     }
 
     ModalNavigationDrawer(
@@ -636,10 +708,7 @@ private fun ETExplorerRoot(
             ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .padding(horizontal = 20.dp, vertical = 22.dp)
+                        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 20.dp, vertical = 22.dp)
                     ) {
                         Text("ET File Explorer", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold))
                         Text("Everything · Fast · Zero ads", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -650,7 +719,10 @@ private fun ETExplorerRoot(
                         volumes.forEach { vol ->
                             DrawerTreeItem(vol.label) { openInTab(TabDestination.Folder(vol.path)); scope.launch { drawerState.close() } }
                         }
+                        DrawerTreeItem("Android/data") { openInTab(TabDestination.Folder("$primaryRoot/Android/data")); scope.launch { drawerState.close() } }
+                        DrawerTreeItem("Android/obb") { openInTab(TabDestination.Folder("$primaryRoot/Android/obb")); scope.launch { drawerState.close() } }
                         DrawerTreeItem("Device (/)") { openInTab(TabDestination.Folder("/")); scope.launch { drawerState.close() } }
+                        DrawerTreeItem("Mount SD / USB (SAF)") { scope.launch { drawerState.close() }; safLauncher.launch(null) }
                     }
 
                     DrawerAccordionHeader("Bookmarks", Icons.Rounded.Bookmark, drawerBookmarksOpen) { drawerBookmarksOpen = !drawerBookmarksOpen }
@@ -676,46 +748,33 @@ private fun ETExplorerRoot(
                             scope.launch { drawerState.close() }; overlay = OverlayScreen.Trash
                         }
                         DrawerTreeItem("Analyze") { scope.launch { drawerState.close() }; overlay = OverlayScreen.DiskAnalyzer }
-                        DrawerTreeItem("App Manager") { scope.launch { drawerState.close() }; overlay = OverlayScreen.AppManager }
+                        DrawerTreeItem("Apps") { scope.launch { drawerState.close() }; openInTab(TabDestination.Category(FileCategory.APPS)) }
+                        DrawerTreeItem("APKs") { scope.launch { drawerState.close() }; openInTab(TabDestination.Category(FileCategory.APKS)) }
                         DrawerTreeItem("History") { scope.launch { drawerState.close() }; overlay = OverlayScreen.History }
-                        // Root Explorer inline toggle matching Screenshot 2!
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    val next = !settings.rootExplorerEnabled
-                                    if (next) {
-                                        scope.launch {
-                                            val ok = RootManager.checkRoot()
-                                            app.preferences.setRootExplorerEnabled(ok)
-                                            Toast.makeText(
-                                                context,
-                                                if (ok) "Root Explorer enabled" else "Root access not available",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        }
-                                    } else {
-                                        app.preferences.setRootExplorerEnabled(false)
-                                    }
+
+                        // Shizuku toggle (H3)
+                        DrawerToggleRow("Shizuku (Android/data)", settings.shizukuEnabled) { checked ->
+                            if (checked) {
+                                if (!ShizukuManager.isBinderAlive()) {
+                                    Toast.makeText(context, "Start Shizuku app first", Toast.LENGTH_SHORT).show()
+                                } else if (ShizukuManager.hasPermission()) {
+                                    app.preferences.setShizukuEnabled(true)
+                                    Toast.makeText(context, "Shizuku enabled", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    ShizukuManager.requestPermission()
                                 }
-                                .padding(start = 28.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            DrawerTreeDot()
-                            Spacer(Modifier.width(14.dp))
-                            Text("Root Explorer", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                            Switch(
-                                checked = settings.rootExplorerEnabled,
-                                onCheckedChange = { checked ->
-                                    if (checked) {
-                                        scope.launch {
-                                            val ok = RootManager.checkRoot()
-                                            app.preferences.setRootExplorerEnabled(ok)
-                                            Toast.makeText(context, if (ok) "Root Explorer enabled" else "Root access not available", Toast.LENGTH_SHORT).show()
-                                        }
-                                    } else app.preferences.setRootExplorerEnabled(false)
+                            } else app.preferences.setShizukuEnabled(false)
+                        }
+
+                        // Root Explorer toggle (H4)
+                        DrawerToggleRow("Root Explorer", settings.rootExplorerEnabled) { checked ->
+                            if (checked) {
+                                scope.launch {
+                                    val ok = RootManager.checkRoot()
+                                    app.preferences.setRootExplorerEnabled(ok)
+                                    Toast.makeText(context, if (ok) "Root Explorer enabled" else "Root access not available", Toast.LENGTH_SHORT).show()
                                 }
-                            )
+                            } else app.preferences.setRootExplorerEnabled(false)
                         }
                     }
 
@@ -746,9 +805,7 @@ private fun ETExplorerRoot(
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
-                Column(
-                    modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).statusBarsPadding()
-                ) {
+                Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).statusBarsPadding()) {
                     if (selectedPaths.isNotEmpty()) {
                         Row(
                             modifier = Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 4.dp),
@@ -756,12 +813,10 @@ private fun ETExplorerRoot(
                         ) {
                             IconButton(onClick = { selectedPaths = emptySet() }) { Icon(Icons.Rounded.Close, "Cancel selection") }
                             Text("${selectedPaths.size}/${entries.size}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                            // Range select between first and last selected index!
                             IconButton(onClick = {
                                 val indices = entries.mapIndexedNotNull { idx, e -> if (e.path in selectedPaths) idx else null }
                                 if (indices.size >= 2) {
-                                    val range = indices.min()..indices.max()
-                                    selectedPaths = entries.slice(range).filterNot { it.isZipEntry }.map { it.path }.toSet()
+                                    selectedPaths = entries.slice(indices.min()..indices.max()).filterNot { it.isZipEntry }.map { it.path }.toSet()
                                 }
                             }) { Icon(Icons.Rounded.SwapVert, "Select range") }
                             IconButton(onClick = {
@@ -785,7 +840,12 @@ private fun ETExplorerRoot(
                                     val isHome = tab.destination == TabDestination.Home
                                     val tabIcon = when (val d = tab.destination) {
                                         TabDestination.Home -> Icons.Rounded.Home
-                                        is TabDestination.Category -> if (d.category == FileCategory.APPS) Icons.Rounded.Android else Icons.Rounded.Layers
+                                        is TabDestination.Category -> when (d.category) {
+                                            FileCategory.APKS -> Icons.Rounded.Android
+                                            FileCategory.APPS -> Icons.Rounded.Apps
+                                            FileCategory.DOCUMENTS -> Icons.Rounded.Description
+                                            else -> Icons.Rounded.Layers
+                                        }
                                         else -> Icons.Rounded.SdStorage
                                     }
                                     if (selected) {
@@ -802,14 +862,11 @@ private fun ETExplorerRoot(
                                             Text(tab.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), maxLines = 1)
                                             if (!isHome && tabs.size > 1) {
                                                 Spacer(Modifier.width(6.dp))
-                                                Icon(
-                                                    Icons.Rounded.Close, "Close tab",
-                                                    modifier = Modifier.size(16.dp).clip(CircleShape).clickable {
-                                                        val next = tabs.toMutableList().apply { removeAt(idx) }
-                                                        tabs = next
-                                                        if (activeTabIndex >= next.size) activeTabIndex = next.lastIndex
-                                                    }
-                                                )
+                                                Icon(Icons.Rounded.Close, "Close tab", modifier = Modifier.size(16.dp).clip(CircleShape).clickable {
+                                                    val next = tabs.toMutableList().apply { removeAt(idx) }
+                                                    tabs = next
+                                                    if (activeTabIndex >= next.size) activeTabIndex = next.lastIndex
+                                                })
                                             }
                                         }
                                     } else {
@@ -829,6 +886,34 @@ private fun ETExplorerRoot(
                                     DropdownMenuItem(text = { Text("Windows") }, leadingIcon = { Icon(Icons.Rounded.FilterNone, null) }, onClick = { showOverflowMenu = false; overlay = OverlayScreen.Windows })
                                     DropdownMenuItem(text = { Text("Analyze") }, leadingIcon = { Icon(Icons.Rounded.PieChart, null) }, onClick = { showOverflowMenu = false; overlay = OverlayScreen.DiskAnalyzer })
                                     DropdownMenuItem(text = { Text("History") }, leadingIcon = { Icon(Icons.Rounded.History, null) }, onClick = { showOverflowMenu = false; overlay = OverlayScreen.History })
+                                    if (settings.rootExplorerEnabled && currentFolderPath != null) {
+                                        DropdownMenuItem(
+                                            text = { Text("Remount RW") },
+                                            leadingIcon = { Icon(Icons.Rounded.LockOpen, null) },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                scope.launch {
+                                                    val mp = if (currentFolderPath.startsWith("/system")) "/system" else "/"
+                                                    RootManager.remountRw(mp)
+                                                        .onSuccess { Toast.makeText(context, "Remounted $mp as RW", Toast.LENGTH_SHORT).show() }
+                                                        .onFailure { Toast.makeText(context, it.message ?: "Remount failed", Toast.LENGTH_SHORT).show() }
+                                                }
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Remount RO") },
+                                            leadingIcon = { Icon(Icons.Rounded.LockOpen, null) },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                scope.launch {
+                                                    val mp = if (currentFolderPath.startsWith("/system")) "/system" else "/"
+                                                    RootManager.remountRo(mp)
+                                                        .onSuccess { Toast.makeText(context, "Remounted $mp as RO", Toast.LENGTH_SHORT).show() }
+                                                        .onFailure { Toast.makeText(context, it.message ?: "Remount failed", Toast.LENGTH_SHORT).show() }
+                                                }
+                                            }
+                                        )
+                                    }
                                     DropdownMenuItem(text = { Text("Close other pages") }, leadingIcon = { Icon(Icons.Rounded.Close, null) }, onClick = {
                                         showOverflowMenu = false
                                         val kept = tabs.filterIndexed { idx, tab -> idx == activeTabIndex || tab.isLocked }
@@ -840,7 +925,7 @@ private fun ETExplorerRoot(
                         }
                     }
 
-                    // Breadcrumb + Pie Pill
+                    // Breadcrumb + Documents 3x2 Filter Bar (Screenshot 1!)
                     when (val dest = activeTab.destination) {
                         is TabDestination.Folder -> BreadcrumbBar(
                             path = dest.path,
@@ -849,8 +934,13 @@ private fun ETExplorerRoot(
                             onEditPathClick = { showJumpPath = true },
                             onPieClick = { overlay = OverlayScreen.DiskAnalyzer }
                         )
-                        is TabDestination.Category -> if (dest.category != FileCategory.APPS) {
-                            BreadcrumbBar("", primaryVolumeFraction, "Library  >  ${dest.category.label}", {}, { showJumpPath = true }, { overlay = OverlayScreen.DiskAnalyzer })
+                        is TabDestination.Category -> {
+                            if (dest.category == FileCategory.DOCUMENTS) {
+                                BreadcrumbBar("", primaryVolumeFraction, "Documents", {}, { showJumpPath = true }, { overlay = OverlayScreen.DiskAnalyzer })
+                                DocumentsFilterBar(selectedFilter = docFilter, onSelect = { docFilter = it })
+                            } else if (dest.category != FileCategory.APPS && dest.category != FileCategory.APKS) {
+                                BreadcrumbBar("", primaryVolumeFraction, "Library  >  ${dest.category.label}", {}, { showJumpPath = true }, { overlay = OverlayScreen.DiskAnalyzer })
+                            }
                         }
                         is TabDestination.ZipArchive -> BreadcrumbBar(
                             "", null,
@@ -893,13 +983,11 @@ private fun ETExplorerRoot(
                     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
                         Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                             BottomBarAction("Copy", Icons.Rounded.ContentCopy) {
-                                clipboard = ClipboardState(ClipboardMode.COPY, selectedPaths.toList())
-                                selectedPaths = emptySet()
+                                clipboard = ClipboardState(ClipboardMode.COPY, selectedPaths.toList()); selectedPaths = emptySet()
                                 Toast.makeText(context, "Copied — open target folder to Paste", Toast.LENGTH_SHORT).show()
                             }
                             BottomBarAction("Cut", Icons.Rounded.ContentCut) {
-                                clipboard = ClipboardState(ClipboardMode.CUT, selectedPaths.toList())
-                                selectedPaths = emptySet()
+                                clipboard = ClipboardState(ClipboardMode.CUT, selectedPaths.toList()); selectedPaths = emptySet()
                                 Toast.makeText(context, "Cut — open target folder to Paste", Toast.LENGTH_SHORT).show()
                             }
                             BottomBarAction("Delete", Icons.Rounded.DeleteOutline) { showDeleteConfirm = true }
@@ -926,7 +1014,6 @@ private fun ETExplorerRoot(
                                     DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = {
                                         showMoreSelectMenu = false; IntentHelper.shareFiles(context, selectedPaths.toList())
                                     })
-                                    // APK-smart menu items matching Screenshot 6!
                                     if (single != null && single.extension.equals("apk", true)) {
                                         DropdownMenuItem(text = { Text(if (settings.rootExplorerEnabled) "Install (Root)" else "Install") }, leadingIcon = { Icon(Icons.Rounded.Android, null) }, onClick = {
                                             showMoreSelectMenu = false
@@ -939,16 +1026,19 @@ private fun ETExplorerRoot(
                                             } else IntentHelper.openFile(context, single.path, "application/vnd.android.package-archive")
                                         })
                                     }
+                                    // Separate "Open With" and "Open As" (Screenshots 5 & 6!)
                                     if (single != null && !single.isDirectory) {
-                                        DropdownMenuItem(text = { Text("Open As") }, leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) }, onClick = {
-                                            showMoreSelectMenu = false; IntentHelper.openFile(context, single.path, single.mimeType, forceChooser = true)
+                                        DropdownMenuItem(text = { Text("Open With") }, leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) }, onClick = {
+                                            showMoreSelectMenu = false; openWithTarget = single.path to single.mimeType
+                                        })
+                                        DropdownMenuItem(text = { Text("Open As") }, leadingIcon = { Icon(Icons.Rounded.Description, null) }, onClick = {
+                                            showMoreSelectMenu = false; openAsTarget = single
                                         })
                                     }
                                     DropdownMenuItem(text = { Text("Add to favorite") }, leadingIcon = { Icon(Icons.Rounded.FavoriteBorder, null) }, onClick = {
                                         showMoreSelectMenu = false
                                         app.preferences.addBookmarks(targets.filter { it.isDirectory }.map { it.name to it.path })
-                                        Toast.makeText(context, "Added to Bookmarks", Toast.LENGTH_SHORT).show()
-                                        selectedPaths = emptySet()
+                                        Toast.makeText(context, "Added to Bookmarks", Toast.LENGTH_SHORT).show(); selectedPaths = emptySet()
                                     })
                                     if (currentFolderPath != null) {
                                         DropdownMenuItem(text = { Text("Compress") }, leadingIcon = { Icon(Icons.Rounded.FolderZip, null) }, onClick = {
@@ -961,14 +1051,12 @@ private fun ETExplorerRoot(
                                             val outDir = File(File(single.path).parentFile, File(single.path).nameWithoutExtension)
                                             scope.launch {
                                                 ZipEngine.extractZip(single.path, outDir).onSuccess {
-                                                    Toast.makeText(context, "Extracted $it file(s) to ${outDir.name}", Toast.LENGTH_SHORT).show()
-                                                    refreshTick++
+                                                    Toast.makeText(context, "Extracted $it file(s)", Toast.LENGTH_SHORT).show(); refreshTick++
                                                 }.onFailure { Toast.makeText(context, it.message ?: "Extract failed", Toast.LENGTH_SHORT).show() }
                                             }
                                         })
                                         DropdownMenuItem(text = { Text("Open") }, leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) }, onClick = {
-                                            showMoreSelectMenu = false; selectedPaths = emptySet()
-                                            navigateCurrentTab(TabDestination.ZipArchive(single.path, ""))
+                                            showMoreSelectMenu = false; selectedPaths = emptySet(); navigateCurrentTab(TabDestination.ZipArchive(single.path, ""))
                                         })
                                     }
                                     DropdownMenuItem(text = { Text(if (allPinned) "Cancel pin to top" else "Pin to top") }, leadingIcon = { Icon(Icons.Rounded.VerticalAlignTop, null) }, onClick = {
@@ -994,8 +1082,7 @@ private fun ETExplorerRoot(
                         Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                             BottomBarAction("Cancel", Icons.Rounded.Close) { clipboard = null }
                             BottomBarAction("Paste (${cb.paths.size})", Icons.Rounded.ContentPaste) {
-                                val src = cb.paths
-                                val mv = cb.mode == ClipboardMode.CUT
+                                val src = cb.paths; val mv = cb.mode == ClipboardMode.CUT
                                 if (mv) clipboard = null
                                 startTransferWithConflictCheck(src, currentFolderPath, mv)
                             }
@@ -1004,30 +1091,16 @@ private fun ETExplorerRoot(
                 }
             }
         ) { padding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .pointerInput(selectedPaths.isEmpty(), tabs.size, activeTabIndex) {
-                        if (selectedPaths.isEmpty() && tabs.size > 1) {
-                            var totalDrag = 0f
-                            detectHorizontalDragGestures(
-                                onDragStart = { totalDrag = 0f },
-                                onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
-                                onDragEnd = {
-                                    if (totalDrag < -140f && activeTabIndex < tabs.lastIndex) {
-                                        activeTabIndex++
-                                    } else if (totalDrag > 140f && activeTabIndex > 0) {
-                                        activeTabIndex--
-                                    }
-                                }
-                            )
-                        }
-                    }
-            ) {
-                val dest = activeTab.destination
-                when {
-                    dest == TabDestination.Home -> HomeScreen(
+            // Real HorizontalPager sliding transition between open tabs!
+            HorizontalPager(
+                state = pagerState,
+                userScrollEnabled = selectedPaths.isEmpty(),
+                modifier = Modifier.fillMaxSize().padding(padding)
+            ) { pageIndex ->
+                val tabForPage = tabs.getOrNull(pageIndex) ?: return@HorizontalPager
+                val isCurrentPage = pageIndex == activeTabIndex
+                when (val dest = tabForPage.destination) {
+                    TabDestination.Home -> HomeScreen(
                         volumes = volumes,
                         bookmarks = settings.bookmarks,
                         trashCount = trashItems.size,
@@ -1037,23 +1110,52 @@ private fun ETExplorerRoot(
                         onRequestAccess = { IntentHelper.openAllFilesAccessSettings(context) },
                         onOpenFolder = { openInTab(TabDestination.Folder(it)) },
                         onOpenCategory = { openInTab(TabDestination.Category(it)) },
-                        onOpenOverlay = { overlay = it }
+                        onOpenOverlay = { overlay = it },
+                        onMountSaf = { safLauncher.launch(null) }
                     )
-                    dest is TabDestination.Category && dest.category == FileCategory.APPS -> AppsAndApksPane(
-                        storageEngine = app.storageEngine,
-                        thumbnailCache = app.thumbnailCache,
-                        rootEnabled = settings.rootExplorerEnabled,
-                        onOpenProperties = { overlay = OverlayScreen.Properties(it) }
-                    )
+                    is TabDestination.Category -> when (dest.category) {
+                        FileCategory.APPS -> InstalledAppsPane(
+                            storageEngine = app.storageEngine,
+                            rootEnabled = settings.rootExplorerEnabled,
+                            onViewApkContent = { apkPath -> openInTab(TabDestination.ZipArchive(apkPath, ""), forceNew = true) }
+                        )
+                        FileCategory.APKS -> LocalApksPane(
+                            storageEngine = app.storageEngine,
+                            thumbnailCache = app.thumbnailCache,
+                            rootEnabled = settings.rootExplorerEnabled,
+                            onOpenProperties = { overlay = OverlayScreen.Properties(it) }
+                        )
+                        else -> BrowserContent(
+                            entries = if (isCurrentPage) entries else emptyList(),
+                            selectedPaths = if (isCurrentPage) selectedPaths else emptySet(),
+                            pinnedPaths = settings.pinnedToTopPaths,
+                            viewMode = viewMode,
+                            iconScale = iconScale,
+                            folderColors = settings.folderColors,
+                            isLoading = isCurrentPage && isLoading,
+                            errorMessage = if (isCurrentPage) errorMessage else null,
+                            thumbnailCache = app.thumbnailCache,
+                            onItemClick = { entry ->
+                                if (selectedPaths.isNotEmpty()) selectedPaths = if (entry.path in selectedPaths) selectedPaths - entry.path else selectedPaths + entry.path
+                                else openEntry(entry)
+                            },
+                            onItemLongClick = { entry ->
+                                if (!entry.isZipEntry) selectedPaths = if (entry.path in selectedPaths) selectedPaths - entry.path else selectedPaths + entry.path
+                            },
+                            onToggleSelect = { entry ->
+                                if (!entry.isZipEntry) selectedPaths = if (entry.path in selectedPaths) selectedPaths - entry.path else selectedPaths + entry.path
+                            }
+                        )
+                    }
                     else -> BrowserContent(
-                        entries = entries,
-                        selectedPaths = selectedPaths,
+                        entries = if (isCurrentPage) entries else emptyList(),
+                        selectedPaths = if (isCurrentPage) selectedPaths else emptySet(),
                         pinnedPaths = settings.pinnedToTopPaths,
                         viewMode = viewMode,
                         iconScale = iconScale,
                         folderColors = settings.folderColors,
-                        isLoading = isLoading,
-                        errorMessage = errorMessage,
+                        isLoading = isCurrentPage && isLoading,
+                        errorMessage = if (isCurrentPage) errorMessage else null,
                         thumbnailCache = app.thumbnailCache,
                         onItemClick = { entry ->
                             if (selectedPaths.isNotEmpty()) selectedPaths = if (entry.path in selectedPaths) selectedPaths - entry.path else selectedPaths + entry.path
@@ -1071,7 +1173,26 @@ private fun ETExplorerRoot(
         }
     }
 
-    // Visual Move To / Copy To Folder Picker!
+    // Two-step Open As -> Open With (Screenshots 5 & 6)
+    openAsTarget?.let { target ->
+        OpenAsDialog(
+            onDismiss = { openAsTarget = null },
+            onSelectMime = { mime ->
+                openAsTarget = null
+                openWithTarget = target.path to mime
+            }
+        )
+    }
+
+    openWithTarget?.let { (path, mime) ->
+        OpenWithDialog(
+            filePath = path,
+            mimeType = mime,
+            onDismiss = { openWithTarget = null },
+            onSaveDefault = { key, comp -> app.preferences.setDefaultOpenWith(key, comp) }
+        )
+    }
+
     directTransferMode?.let { mode ->
         val targets = selectedPaths.toList()
         FolderPickerDialog(
@@ -1081,14 +1202,12 @@ private fun ETExplorerRoot(
             storageEngine = app.storageEngine,
             onDismiss = { directTransferMode = null },
             onConfirm = { dest ->
-                directTransferMode = null
-                selectedPaths = emptySet()
+                directTransferMode = null; selectedPaths = emptySet()
                 startTransferWithConflictCheck(targets, dest, move = mode == ClipboardMode.CUT)
             }
         )
     }
 
-    // Share "Save To" visual picker (K4!)
     if (showSaveToPicker) {
         FolderPickerDialog(
             title = "Save shared content to…",
@@ -1101,46 +1220,27 @@ private fun ETExplorerRoot(
                 scope.launch {
                     val saved = saveSharedItems(context, incomingUris, incomingText, dest)
                     Toast.makeText(context, "Saved $saved item(s) to ${File(dest).name}", Toast.LENGTH_SHORT).show()
-                    openInTab(TabDestination.Folder(dest))
-                    refreshTick++
+                    openInTab(TabDestination.Folder(dest)); refreshTick++
                 }
             }
         )
     }
 
-    // Conflict resolution dialog (B4!)
     pendingTransfer?.let { (sources, dest, move) ->
-        ConflictResolutionDialog(
-            conflictCount = pendingConflictCount,
-            onDismiss = { pendingTransfer = null },
-            onPick = { action ->
-                pendingTransfer = null
-                FileTransferService.start(context, sources, dest, move, action)
-            }
-        )
+        ConflictResolutionDialog(pendingConflictCount, { pendingTransfer = null }) { action ->
+            pendingTransfer = null; FileTransferService.start(context, sources, dest, move, action)
+        }
     }
 
     if (showNewChoice) {
-        NewItemChoiceDialog(
-            onDismiss = { showNewChoice = false },
-            onSelectFolder = { showNewChoice = false; showCreateFolder = true },
-            onSelectTextFile = { showNewChoice = false; showCreateTextFile = true },
-            onSelectFile = { showNewChoice = false; showCreateFile = true }
-        )
+        NewItemChoiceDialog({ showNewChoice = false }, { showNewChoice = false; showCreateFolder = true }, { showNewChoice = false; showCreateTextFile = true }, { showNewChoice = false; showCreateFile = true })
     }
 
     if (showViewSheet) {
         ViewAndSortSheet(
-            currentViewMode = viewMode,
-            currentIconScale = iconScale,
-            currentSortField = sortField,
-            currentSortOrder = sortOrder,
-            showHiddenFiles = settings.showHiddenFiles,
-            onDismiss = { showViewSheet = false },
-            onChange = { vm, scale, sf, so, all ->
-                app.preferences.setFolderPreference(currentFolderPath ?: primaryRoot, FolderPreference(vm, scale, sf, so), all || currentFolderPath == null)
-            },
-            onToggleHidden = { app.preferences.setShowHiddenFiles(it) }
+            viewMode, iconScale, sortField, sortOrder, settings.showHiddenFiles, { showViewSheet = false },
+            { vm, scale, sf, so, all -> app.preferences.setFolderPreference(currentFolderPath ?: primaryRoot, FolderPreference(vm, scale, sf, so), all || currentFolderPath == null) },
+            { app.preferences.setShowHiddenFiles(it) }
         )
     }
 
@@ -1149,7 +1249,10 @@ private fun ETExplorerRoot(
             showCreateFolder = false
             scope.launch {
                 val res = app.storageEngine.createFolder(currentFolderPath, name)
-                if (res.isFailure && settings.rootExplorerEnabled) RootManager.mkdirRoot("$currentFolderPath/$name")
+                if (res.isFailure) {
+                    if (settings.shizukuEnabled && ShizukuManager.hasPermission()) ShizukuManager.mkdir("$currentFolderPath/$name")
+                    else if (settings.rootExplorerEnabled) RootManager.mkdirRoot("$currentFolderPath/$name")
+                }
                 refreshTick++
             }
         }
@@ -1160,9 +1263,8 @@ private fun ETExplorerRoot(
             showCreateTextFile = false
             val name = if (raw.contains('.')) raw else "$raw.txt"
             scope.launch {
-                app.storageEngine.createFile(currentFolderPath, name).onSuccess { file ->
-                    refreshTick++; overlay = OverlayScreen.TextEditor(file.absolutePath)
-                }.onFailure { Toast.makeText(context, it.message ?: "Failed", Toast.LENGTH_SHORT).show() }
+                app.storageEngine.createFile(currentFolderPath, name).onSuccess { refreshTick++; overlay = OverlayScreen.TextEditor(it.absolutePath) }
+                    .onFailure { Toast.makeText(context, it.message ?: "Failed", Toast.LENGTH_SHORT).show() }
             }
         }
     }
@@ -1181,22 +1283,31 @@ private fun ETExplorerRoot(
         TextInputDialog("Rename", initialValue = target.name, label = "New name", confirmLabel = "Rename", onDismiss = { renameTarget = null }) { newName ->
             renameTarget = null
             scope.launch {
-                app.storageEngine.rename(target.path, newName).onSuccess { renamedFile ->
-                    selectedPaths = emptySet()
-                    refreshTick++
-                    offerUndo("Renamed to $newName", UndoAction.Rename(renamedFile.absolutePath, target.name))
-                }.onFailure { Toast.makeText(context, it.message ?: "Rename failed", Toast.LENGTH_SHORT).show() }
+                val res = app.storageEngine.rename(target.path, newName)
+                if (res.isSuccess) {
+                    val f = res.getOrThrow()
+                    selectedPaths = emptySet(); refreshTick++
+                    offerUndo("Renamed to $newName", UndoAction.Rename(f.absolutePath, target.name))
+                } else {
+                    val dst = "${File(target.path).parent}/$newName"
+                    val priv = when {
+                        settings.shizukuEnabled && ShizukuManager.hasPermission() -> ShizukuManager.rename(target.path, dst)
+                        settings.rootExplorerEnabled -> RootManager.renameRoot(target.path, dst)
+                        else -> res.map { }
+                    }
+                    if (priv.isSuccess) { selectedPaths = emptySet(); refreshTick++ }
+                    else Toast.makeText(context, priv.exceptionOrNull()?.message ?: "Rename failed", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
 
     if (showBatchRename) {
-        BatchRenameDialog(entries.filter { it.path in selectedPaths }, onDismiss = { showBatchRename = false }) { pairs ->
+        BatchRenameDialog(entries.filter { it.path in selectedPaths }, { showBatchRename = false }) { pairs ->
             showBatchRename = false
             scope.launch {
                 app.storageEngine.batchRename(pairs).onSuccess {
-                    Toast.makeText(context, "Renamed $it item(s)", Toast.LENGTH_SHORT).show()
-                    selectedPaths = emptySet(); refreshTick++
+                    Toast.makeText(context, "Renamed $it item(s)", Toast.LENGTH_SHORT).show(); selectedPaths = emptySet(); refreshTick++
                 }
             }
         }
@@ -1216,7 +1327,7 @@ private fun ETExplorerRoot(
 
     if (showDeleteConfirm) {
         val count = selectedPaths.size
-        val toTrash = settings.useTrash && !settings.rootExplorerEnabled
+        val toTrash = settings.useTrash && !settings.rootExplorerEnabled && !settings.shizukuEnabled
         ConfirmDialog(
             title = if (toTrash) "Move to Recycle Bin?" else "Delete permanently?",
             message = if (toTrash) "Move $count item(s) to Recycle Bin?" else "Permanently delete $count item(s)?",
@@ -1224,21 +1335,19 @@ private fun ETExplorerRoot(
             onDismiss = { showDeleteConfirm = false }
         ) {
             showDeleteConfirm = false
-            val targets = selectedPaths.toList()
-            selectedPaths = emptySet()
+            val targets = selectedPaths.toList(); selectedPaths = emptySet()
             scope.launch {
                 if (toTrash) {
                     app.trashManager.moveToTrashReturningIds(targets).onSuccess { ids ->
-                        refreshTick++
-                        offerUndo("Moved ${ids.size} item(s) to Recycle Bin", UndoAction.Trash(ids))
+                        refreshTick++; offerUndo("Moved ${ids.size} item(s) to Recycle Bin", UndoAction.Trash(ids))
                     }
                 } else {
                     val res = app.storageEngine.deletePermanently(targets)
-                    if (res.getOrDefault(0) < targets.size && settings.rootExplorerEnabled) {
-                        RootManager.deleteRoot(targets)
+                    if (res.getOrDefault(0) < targets.size) {
+                        if (settings.shizukuEnabled && ShizukuManager.hasPermission()) ShizukuManager.delete(targets)
+                        else if (settings.rootExplorerEnabled) RootManager.deleteRoot(targets)
                     }
-                    Toast.makeText(context, "Deleted $count item(s)", Toast.LENGTH_SHORT).show()
-                    refreshTick++
+                    Toast.makeText(context, "Deleted $count item(s)", Toast.LENGTH_SHORT).show(); refreshTick++
                 }
             }
         }
@@ -1251,36 +1360,27 @@ private fun ETExplorerRoot(
     }
 }
 
-private suspend fun saveSharedItems(
-    context: android.content.Context,
-    uris: List<Uri>,
-    text: String?,
-    destDir: String
-): Int = withContext(Dispatchers.IO) {
-    File(destDir).mkdirs()
-    var saved = 0
-    uris.forEachIndexed { idx, uri ->
-        runCatching {
-            var displayName = "shared_${System.currentTimeMillis()}_$idx"
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotBlank() }?.let { displayName = it }
+private suspend fun saveSharedItems(context: android.content.Context, uris: List<Uri>, text: String?, destDir: String): Int =
+    withContext(Dispatchers.IO) {
+        File(destDir).mkdirs()
+        var saved = 0
+        uris.forEachIndexed { idx, uri ->
+            runCatching {
+                var displayName = "shared_${System.currentTimeMillis()}_$idx"
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotBlank() }?.let { displayName = it }
+                }
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(File(destDir, displayName)).use { output -> input.copyTo(output) }
+                }
+                saved++
             }
-            val out = File(destDir, displayName)
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(out).use { output -> input.copyTo(output) }
-            }
-            saved++
         }
-    }
-    if (!text.isNullOrBlank()) {
-        runCatching {
-            val out = File(destDir, "shared_note_${System.currentTimeMillis()}.txt")
-            out.writeText(text, Charsets.UTF_8)
-            saved++
+        if (!text.isNullOrBlank()) {
+            runCatching { File(destDir, "shared_note_${System.currentTimeMillis()}.txt").writeText(text, Charsets.UTF_8); saved++ }
         }
+        saved
     }
-    saved
-}
 
 @Composable
 private fun DrawerAccordionHeader(label: String, icon: ImageVector, expanded: Boolean, onClick: () -> Unit) {
@@ -1288,7 +1388,7 @@ private fun DrawerAccordionHeader(label: String, icon: ImageVector, expanded: Bo
         modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(18.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Icon(if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1297,9 +1397,7 @@ private fun DrawerAccordionHeader(label: String, icon: ImageVector, expanded: Bo
 
 @Composable
 private fun DrawerTreeDot() {
-    Box(
-        modifier = Modifier.size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
-    )
+    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
 }
 
 @Composable
@@ -1315,12 +1413,25 @@ private fun DrawerTreeItem(label: String, onClick: () -> Unit) {
 }
 
 @Composable
+private fun DrawerToggleRow(label: String, checked: Boolean, onToggle: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { onToggle(!checked) }.padding(start = 28.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        DrawerTreeDot()
+        Spacer(Modifier.width(14.dp))
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onToggle)
+    }
+}
+
+@Composable
 private fun BottomBarAction(label: String, icon: ImageVector, onClick: () -> Unit) {
     Column(
         modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { onClick() }.padding(horizontal = 10.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp))
+        Icon(icon, label, modifier = Modifier.size(22.dp))
         Spacer(Modifier.height(3.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }

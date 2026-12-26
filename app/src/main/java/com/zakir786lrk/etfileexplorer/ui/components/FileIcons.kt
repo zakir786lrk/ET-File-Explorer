@@ -45,8 +45,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.zakir786lrk.etfileexplorer.core.model.FileEntry
 import com.zakir786lrk.etfileexplorer.core.storage.FormatUtils
 import com.zakir786lrk.etfileexplorer.core.storage.ThumbnailCache
@@ -113,6 +118,33 @@ fun FileThumbnail(
     )
     val badgeIcon = if (entry.isDirectory) smartFolderBadge(entry.name) else null
 
+    val context = LocalContext.current
+    val isAndroidAppFolder = remember(entry.path) {
+        entry.isDirectory && (
+            entry.path.contains("/Android/data/") ||
+                entry.path.contains("/Android/obb/")
+            ) && entry.name.contains('.')
+    }
+    var folderAppIcon by remember(entry.path) { mutableStateOf<Bitmap?>(null) }
+
+    if (isAndroidAppFolder) {
+        LaunchedEffect(entry.path) {
+            folderAppIcon = withContext(Dispatchers.IO) {
+                runCatching {
+                    val drawable = context.packageManager.getApplicationIcon(entry.name)
+                    if (drawable is BitmapDrawable && drawable.bitmap != null) drawable.bitmap
+                    else {
+                        val bmp = Bitmap.createBitmap(72, 72, Bitmap.Config.ARGB_8888)
+                        val canvas = Canvas(bmp)
+                        drawable.setBounds(0, 0, canvas.width, canvas.height)
+                        drawable.draw(canvas)
+                        bmp
+                    }
+                }.getOrNull()
+            }
+        }
+    }
+
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         val bmp = bitmap
         if (bmp != null) {
@@ -132,7 +164,21 @@ fun FileThumbnail(
                 tint = visual.tint,
                 modifier = Modifier.size(size * 0.96f)
             )
-            if (badgeIcon != null) {
+            val appBmp = folderAppIcon
+            if (appBmp != null) {
+                // App icon badge on /Android/data/<pkg> & /Android/obb/<pkg> folders (Screenshot 4!)
+                Image(
+                    bitmap = appBmp.asImageBitmap(),
+                    contentDescription = entry.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(size * 0.44f)
+                        .align(Alignment.BottomStart)
+                        .offset(x = (-2).dp, y = (-1).dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color.White)
+                )
+            } else if (badgeIcon != null) {
                 Box(
                     modifier = Modifier
                         .size(size * 0.36f)

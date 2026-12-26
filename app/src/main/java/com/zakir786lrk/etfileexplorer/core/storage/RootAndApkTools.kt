@@ -80,8 +80,14 @@ object RootManager {
     suspend fun chmod(path: String, octal: String): Result<Unit> =
         exec("chmod $octal ${quote(path)}").map { }
 
+    suspend fun chown(path: String, ownerGroup: String): Result<Unit> =
+        exec("chown $ownerGroup ${quote(path)}").map { }
+
     suspend fun remountRw(mountPoint: String): Result<Unit> =
         exec("mount -o rw,remount ${quote(mountPoint)}").map { }
+
+    suspend fun remountRo(mountPoint: String): Result<Unit> =
+        exec("mount -o ro,remount ${quote(mountPoint)}").map { }
 
     suspend fun installApkSilent(apkPath: String): Result<String> =
         exec("pm install -r ${quote(apkPath)}")
@@ -147,6 +153,34 @@ object ApkTools {
             installedVersionCode = installedVersionCode
         )
     }.getOrNull()
+
+    fun getAppSignatureMd5(context: Context, packageName: String): String? = runCatching {
+        val pm = context.packageManager
+        val sigBytes: ByteArray? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            }
+            info.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
+        } else {
+            @Suppress("DEPRECATION")
+            val info = pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+            @Suppress("DEPRECATION")
+            info.signatures?.firstOrNull()?.toByteArray()
+        }
+        sigBytes ?: return null
+        val md = java.security.MessageDigest.getInstance("MD5")
+        md.digest(sigBytes).joinToString("") { "%02x".format(it) }
+    }.getOrNull()
+
+    fun launchApp(context: Context, packageName: String): Boolean = runCatching {
+        val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+        true
+    }.getOrDefault(false)
 
     suspend fun scanApkFiles(context: Context, rootPath: String): List<ApkFileEntry> =
         withContext(Dispatchers.IO) {

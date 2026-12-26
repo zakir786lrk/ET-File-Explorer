@@ -26,10 +26,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Slideshow
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -46,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.zakir786lrk.etfileexplorer.core.model.DocSubFilter
 import com.zakir786lrk.etfileexplorer.core.model.FileEntry
 import com.zakir786lrk.etfileexplorer.core.model.IconScale
 import com.zakir786lrk.etfileexplorer.core.model.ViewMode
@@ -53,6 +59,69 @@ import com.zakir786lrk.etfileexplorer.core.storage.FormatUtils
 import com.zakir786lrk.etfileexplorer.core.storage.ThumbnailCache
 import com.zakir786lrk.etfileexplorer.ui.components.FileThumbnail
 import com.zakir786lrk.etfileexplorer.ui.components.StoragePieIcon
+
+/**
+ * Matches Screenshot 1: 3x2 Documents filter bar (DOC / XLS / PPT / PDF / TXT / EBOOK).
+ */
+@Composable
+fun DocumentsFilterBar(
+    selectedFilter: DocSubFilter?,
+    onSelect: (DocSubFilter?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val entries = DocSubFilter.entries
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            entries.chunked(3).forEach { row ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { f ->
+                        val active = selectedFilter == f
+                        val icon = when (f) {
+                            DocSubFilter.DOC -> Icons.Rounded.Description
+                            DocSubFilter.XLS -> Icons.Rounded.TableChart
+                            DocSubFilter.PPT -> Icons.Rounded.Slideshow
+                            DocSubFilter.PDF -> Icons.Rounded.PictureAsPdf
+                            DocSubFilter.TXT -> Icons.Rounded.Description
+                            DocSubFilter.EBOOK -> Icons.Rounded.Book
+                        }
+                        val tint = if (active) MaterialTheme.colorScheme.primary else Color(0xFF5DA9F6)
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                                .clickable { onSelect(if (active) null else f) }
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(tint.copy(alpha = 0.22f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(icon, contentDescription = f.label, tint = tint, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                f.label,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (active) FontWeight.Bold else FontWeight.Medium),
+                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 /**
  * Matches Screenshots 3, 8, 9, 11:

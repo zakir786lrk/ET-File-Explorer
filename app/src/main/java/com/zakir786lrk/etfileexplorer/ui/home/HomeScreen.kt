@@ -80,14 +80,16 @@ private data class QuickGridItem(
     val onClick: () -> Unit
 )
 
-// Exact 3x2 grid order from Screenshot 1
+// Separate APKs and Apps tiles on Home dashboard (4x2)
 private val mainCategoryTiles = listOf(
     CategoryTileData(FileCategory.IMAGES, Icons.Rounded.Image, Color(0xFFE0B422)),
     CategoryTileData(FileCategory.VIDEOS, Icons.Rounded.VideoFile, Color(0xFF26C6DA)),
     CategoryTileData(FileCategory.AUDIO, Icons.Rounded.AudioFile, Color(0xFF9C6ADE)),
-    CategoryTileData(FileCategory.APPS, Icons.Rounded.Android, Color(0xFF53C258)),
     CategoryTileData(FileCategory.DOCUMENTS, Icons.Rounded.Description, Color(0xFFEF7A4B)),
-    CategoryTileData(FileCategory.ARCHIVES, Icons.Rounded.FolderZip, Color(0xFF42A5F5))
+    CategoryTileData(FileCategory.APKS, Icons.Rounded.Android, Color(0xFF53C258)),
+    CategoryTileData(FileCategory.APPS, Icons.Rounded.Apps, Color(0xFF29B6F6)),
+    CategoryTileData(FileCategory.ARCHIVES, Icons.Rounded.FolderZip, Color(0xFFFFA726)),
+    CategoryTileData(FileCategory.DOWNLOADS, Icons.Rounded.Download, Color(0xFF5C6BC0))
 )
 
 @Composable
@@ -102,6 +104,7 @@ fun HomeScreen(
     onOpenFolder: (String) -> Unit,
     onOpenCategory: (FileCategory) -> Unit,
     onOpenOverlay: (OverlayScreen) -> Unit,
+    onMountSaf: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -136,7 +139,7 @@ fun HomeScreen(
             }
         }
 
-        // Card 1: 3x2 Category Grid (matches Screenshot 1)
+        // Card 1: 4x2 Category Grid (separate APKs & Apps!)
         item {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -144,10 +147,10 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(vertical = 18.dp, horizontal = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                    modifier = Modifier.padding(vertical = 16.dp, horizontal = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    mainCategoryTiles.chunked(3).forEach { row ->
+                    mainCategoryTiles.chunked(4).forEach { row ->
                         Row(modifier = Modifier.fillMaxWidth()) {
                             row.forEach { tile ->
                                 Column(
@@ -235,7 +238,7 @@ fun HomeScreen(
                     QuickGridItem("HTTP Share", Icons.Rounded.Http) {
                         onOpenOverlay(OverlayScreen.ServerPlaceholder("HTTP File Server"))
                     },
-                    QuickGridItem("App Manager", Icons.Rounded.Apps) { onOpenOverlay(OverlayScreen.AppManager) },
+                    QuickGridItem("Mount USB", Icons.Rounded.SdStorage) { onMountSaf() },
                     QuickGridItem("History", Icons.Rounded.Schedule) { onOpenOverlay(OverlayScreen.History) }
                 )
             )

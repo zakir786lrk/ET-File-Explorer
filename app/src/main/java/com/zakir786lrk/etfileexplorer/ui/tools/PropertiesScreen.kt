@@ -287,27 +287,44 @@ fun PropertiesScreen(
                 }
             }
 
-            // Root chmod permissions editor
+            // Root chmod / chown / remount RO-RW controls
             if (rootEnabled && !entry.isZipEntry) {
+                var chownInput by remember { mutableStateOf("0:0") }
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(16.dp)) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("Root Permissions (chmod)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                        Text("Root Permissions", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedTextField(
                                 value = chmodInput,
                                 onValueChange = { chmodInput = it.filter { c -> c in '0'..'7' }.take(4) },
-                                label = { Text("Octal") },
+                                label = { Text("chmod (octal)") },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                             Button(onClick = {
                                 scope.launch {
                                     RootManager.chmod(entry.path, chmodInput.ifBlank { "0644" })
-                                        .onSuccess { Toast.makeText(context, "Permissions updated", Toast.LENGTH_SHORT).show() }
+                                        .onSuccess { Toast.makeText(context, "chmod updated", Toast.LENGTH_SHORT).show() }
                                         .onFailure { Toast.makeText(context, it.message ?: "chmod failed", Toast.LENGTH_SHORT).show() }
+                                }
+                            }) { Text("Apply") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = chownInput,
+                                onValueChange = { chownInput = it },
+                                label = { Text("chown (uid:gid)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(onClick = {
+                                scope.launch {
+                                    RootManager.chown(entry.path, chownInput.ifBlank { "0:0" })
+                                        .onSuccess { Toast.makeText(context, "chown updated", Toast.LENGTH_SHORT).show() }
+                                        .onFailure { Toast.makeText(context, it.message ?: "chown failed", Toast.LENGTH_SHORT).show() }
                                 }
                             }) { Text("Apply") }
                         }

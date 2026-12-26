@@ -13,8 +13,8 @@ android {
         applicationId = "com.zakir786lrk.etfileexplorer"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
 
     buildTypes {
@@ -74,6 +74,8 @@ dependencies {
     implementation(libs.androidx.material.icons.core)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.gson)
+    implementation(libs.rikkax.shizuku.api)
+    implementation(libs.rikkax.shizuku.provider)
 
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.ui.tooling)

@@ -207,7 +207,7 @@ class StorageEngine(private val context: Context) {
                 limit
             )
             FileCategory.RECENT -> queryRecentFiles(showHidden, limit)
-            FileCategory.DOCUMENTS, FileCategory.APPS, FileCategory.ARCHIVES -> {
+            FileCategory.DOCUMENTS, FileCategory.APPS, FileCategory.APKS, FileCategory.ARCHIVES -> {
                 scanByCategory(category, showHidden, sortField, sortOrder, limit)
             }
         }
@@ -711,9 +711,9 @@ class StorageEngine(private val context: Context) {
             }.sortedBy { it.label.lowercase(Locale.ROOT) }
         }
 
-    suspend fun exportApk(app: AppInfoEntry): Result<File> = withContext(Dispatchers.IO) {
+    suspend fun exportApk(app: AppInfoEntry, targetDir: File? = null): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            val outDir = File(
+            val outDir = targetDir ?: File(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
                 "ETFileExplorer/Backups"
             )

@@ -84,7 +84,7 @@ object FormatUtils {
             e in imageExtensions -> FileCategory.IMAGES
             e in videoExtensions -> FileCategory.VIDEOS
             e in audioExtensions -> FileCategory.AUDIO
-            e in apkExtensions -> FileCategory.APPS
+            e in apkExtensions -> FileCategory.APKS
             e in archiveExtensions -> FileCategory.ARCHIVES
             e in docExtensions -> FileCategory.DOCUMENTS
             else -> null

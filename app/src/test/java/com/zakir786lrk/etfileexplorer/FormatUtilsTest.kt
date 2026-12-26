@@ -22,7 +22,7 @@ class FormatUtilsTest {
         assertEquals(FileCategory.IMAGES, FormatUtils.categoryForExtension("png"))
         assertEquals(FileCategory.VIDEOS, FormatUtils.categoryForExtension("MP4"))
         assertEquals(FileCategory.ARCHIVES, FormatUtils.categoryForExtension("7z"))
-        assertEquals(FileCategory.APPS, FormatUtils.categoryForExtension("apk"))
+        assertEquals(FileCategory.APKS, FormatUtils.categoryForExtension("apk"))
         assertEquals(FileCategory.DOCUMENTS, FormatUtils.categoryForExtension("md"))
     }
 

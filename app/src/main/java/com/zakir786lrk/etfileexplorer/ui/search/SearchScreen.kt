@@ -170,7 +170,7 @@ fun SearchScreen(
                         FileCategory.VIDEOS,
                         FileCategory.DOCUMENTS,
                         FileCategory.ARCHIVES,
-                        FileCategory.APPS
+                        FileCategory.APKS
                     )
                 ) { cat ->
                     FilterChip(
