@@ -1,0 +1,4 @@
+-keepattributes *Annotation*
+-keepclassmembers class com.zakir786lrk.etfileexplorer.core.prefs.** { *; }
+-keepclassmembers class com.zakir786lrk.etfileexplorer.core.storage.TrashItem { *; }
+-keepclassmembers class com.zakir786lrk.etfileexplorer.core.model.BookmarkItem { *; }
